@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **Phones.** The reader now works on a phone held sideways and on very small screens.
-- A file that cannot be read is no longer left among your books, and a damaged reader file says so.
+- A file that cannot be read is no longer left among your books, and a damaged reader file says so. The book you had open stays open, and the page says when only one of several dropped files was taken.
 - **How long it will take.** Your computer's speed is measured as it works and remembered. After
   one sample, the page and the terminal say how long the whole book takes before you start it.
   While it runs they show the time left, also for downloads and for the last joining step.

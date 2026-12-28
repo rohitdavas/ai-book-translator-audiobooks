@@ -204,6 +204,7 @@ const ENDED = { failed: 'That did not work', stopped: 'Stopped for now', interru
 let kind = ['#audiobook', '#read'].includes(location.hash) ? location.hash.slice(1) : 'translate';
 let state = null, book = null, job = null, timer = null, player = new Audio(), loading = 0;
 let early = null, opening = '';  // The file being read.
+let behind = null;  // The book in hand while another is opened: it stays if that one cannot be.
 let aside = false;  // The last job is over and out of the way.
 
 // The kit's own server, when it is the one that sent this page. Otherwise the browser does the work.
@@ -232,7 +233,8 @@ function el(tag, props = {}, ...children) {
 }
 const button = (textContent, onclick, className = '') => el('button', { type: 'button', textContent, onclick, className });
 
-function message(text) {
+function message(text, bad = true) {
+  $('message').classList.toggle('bad', bad);
   $('message').hidden = !text;
   $('message').replaceChildren(text ? text[0].toUpperCase() + text.slice(1) : '');
   if (text) $('message').scrollIntoView({ block: 'nearest' });
@@ -514,31 +516,41 @@ async function read() {
 }
 
 async function open(name) { return add(name, async () => name); }
-async function upload(file) {
+async function upload(list) {
+  const files = [...list ?? []];  // Before the field is emptied, which empties the list too.
   $('file').value = '';
-  if (!file) return;
-  if (!state) { early = file; return; }  // Added as soon as the page is ready.
+  if (!files.length) return;
+  if (!state) { early = files; return; }  // Added as soon as the page is ready.
   if (step() === 'working') return message('One book at a time. Wait for this one, or stop it.');
-  return add(file.name, async () => {
+  const file = files.find(f => state.formats.some(end => f.name.toLowerCase().endsWith(end))) ?? files[0];
+  const added = await add(file.name, async () => {
     const saved = await call('/api/upload?name=' + encodeURIComponent(file.name), file);
     state = await call('/api/state');
     return saved.book;
   });
+  const others = files.length - 1;
+  if (added && others) message(`One book at a time: opened ${file.name}, left out ${others === 1 ? 'the other file' : `${others} other files`}.`, false);
 }
 async function add(name, saved) {
-  const mine = ++loading;
+  const mine = ++loading, was = { aside, kind };
+  behind ??= book;
   book = null; opening = name; aside = true; message(''); show();
+  let added = false;
   try {
     const found = await call('/api/book?name=' + encodeURIComponent(await saved()));
-    if (mine !== loading) return;
-    book = found;
+    if (mine !== loading) return false;
+    book = found; added = true;
   } catch (error) {
-    if (mine !== loading) return;
+    if (mine !== loading) return false;
     message(error.message);
+    book = behind; aside = was.aside;
     try { state = await call('/api/state'); } catch { /* Said already. */ }  // It may not have been kept.
   }
-  if (mine !== loading) return;
-  opening = ''; fill(); take(state);
+  if (mine !== loading) return false;
+  behind = null; opening = '';
+  if (added || kind !== was.kind) fill();  // Else what was typed for the book in hand stays.
+  take(state);
+  return added;
 }
 async function leave() {  // Out of what was made, or was not.
   try { if (job && job.state !== 'running') await call('/api/forget', {}); job = null; message(''); show(); } catch (error) { message(error.message); }
@@ -629,16 +641,16 @@ async function follow() {
 // --- what is pressed ----------------------------------------------------------------------------------
 
 for (const radio of document.getElementsByName('kind')) radio.onchange = () => choose(radio.value);
-$('file').onchange = e => upload(e.target.files[0]);
+$('file').onchange = e => upload(e.target.files);
 for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(type, e => {
   e.preventDefault();
   $('drop').classList.toggle('over', type === 'dragover');
-  if (type === 'drop') upload(e.dataTransfer.files[0]);
+  if (type === 'drop') upload(e.dataTransfer.files);
 });
 form.onsubmit = e => { e.preventDefault(); if (!$('actions').hidden) start(true); };
 $('read').onclick = read;
 $('switch').onclick = () => choose(kind === 'translate' ? 'audiobook' : 'translate');
-$('other').onclick = () => { book = null; leave(); };
+$('other').onclick = () => { book = behind = null; leave(); };
 $('stop').onclick = async () => { try { job = await call('/api/stop', {}); follow(); } catch (error) { message(error.message); } };
 $('to').onchange = show;
 $('speed').oninput = e => { $('speed-value').textContent = Number(e.target.value).toFixed(2).replace(/0$/, ''); show(); };
