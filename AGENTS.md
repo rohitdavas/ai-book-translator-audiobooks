@@ -119,6 +119,8 @@ English book needs no translation or audiobook: "Just read it"), or opens that f
   A change to the file's shape must be made in all three.
 - `website/theme.css`: the look of every page. Any new page uses it (linked, or put inside
   a page that must stand alone, as `kit/voices.py` does); no page sets its own colours or fonts.
+  Colours are `light-dark(day, night)`; `website/theme.js` follows the system and works the
+  day and night button (`data-night`), which every page has.
 - `website/app/`: the page, for the kit and the website. It uses the kit if the kit's server
   answers, else `engine.js`, which answers the same calls (`/api/state`, `/api/start`...): a
   change to one needs the other. There, `python.js` runs these same Python files, `voice.js` speaks,

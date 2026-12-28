@@ -695,5 +695,25 @@ with web.Server(("127.0.0.1", 0), web.Handler) as server:
         asked.close()
     server.shutdown()
 
+# day and night: every page follows the system, has a switch, and takes its colours from the theme
+from kit import voices
+from kit.start import ROOT
+
+site = ROOT / "website"
+for name in ("index.html", "app/index.html", "reader/index.html"):
+    text = (site / name).read_text(encoding="utf-8")
+    ok(f"night: {name} has the switch", "theme.js\"></script>" in text and "data-night" in text)
+ok("night: the voice list has the switch, and still stands alone",
+   "data-night" in voices.page([]) and "books-theme" in voices.page([]) and "@SWITCH@" not in voices.page([]))
+css = (site / "theme.css").read_text(encoding="utf-8")
+ok("night: no part of a page is held in day colours", not re.search(r"\.(yellow|book)\b[^{}]*\{[^}]*color-scheme", css))
+with web.Server(("127.0.0.1", 0), web.Handler) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    asked = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+    asked.request("GET", "/theme.js")
+    ok("night: kit serves /theme.js", asked.getresponse().status == 200)
+    asked.close()
+    server.shutdown()
+
 print(f"\n{len(failed)} failed" if failed else "\nall passed")
 sys.exit(bool(failed))

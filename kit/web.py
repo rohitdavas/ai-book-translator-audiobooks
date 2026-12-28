@@ -444,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, (WEBSITE / "reader" / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif path == "/theme.css":
             self._send(200, (WEBSITE / "theme.css").read_bytes(), "text/css; charset=utf-8")
+        elif path == "/theme.js":
+            self._send(200, (WEBSITE / "theme.js").read_bytes(), "text/javascript; charset=utf-8")
         elif path == "/api/job":
             self._json(job.report() if job else None)
         elif path == "/api/book":
