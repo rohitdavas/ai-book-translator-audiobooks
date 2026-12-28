@@ -118,6 +118,8 @@ English book needs no translation or audiobook: "Read"), or opens that file and 
   `kit/narrate/timing.py`: cutting sentences, and finding when each is spoken by its pauses.
   `website/reader/index.html`: the reader itself, one file for both the kit and the website.
   A change to the file's shape must be made in all three.
+  After a new voice or voice file, run `python -m kit.voice_timing`: it records each voice's
+  pauses, and the tests check that the highlighting can still follow them.
 - `website/theme.css`: the look of every page. Any new page uses it (linked, or put inside
   a page that must stand alone, as `kit/voices.py` does); no page sets its own colours or fonts.
   Colours are `light-dark(day, night)`; `website/theme.js` follows the system and works the

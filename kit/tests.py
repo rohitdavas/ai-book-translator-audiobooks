@@ -973,5 +973,42 @@ console.log(JSON.stringify([worst(whole,0,300),worst(part,0,95),part.slice(110).
     listed_codes = re.search(r"const CODES=new Set\('([^']+)'", page)[1].split()
     ok("match: the reader knows every language's code", set(listed_codes) == set(LANGUAGES.values()))
 
+# every voice can still be followed: their real pauses, replayed (python -m kit.voice_timing)
+from kit import voice_timing
+from kit.narrate.models import _VOICES_FILE
+from kit.voices import GRADES, SUGGESTED
+
+recorded = voice_timing.load()
+voiced = recorded["voices"]
+ok("voices: recorded from the voice file in use", recorded.get("file") == list(_VOICES_FILE),
+   "run python -m kit.voice_timing")
+ok("voices: every one is recorded", voiced and set(GRADES) <= set(voiced), sorted(set(GRADES) - set(voiced)))
+wrong = {name: said for name, voice in voiced.items() if (said := voice_timing.troubles(voice))}
+ok("voices: sentences are found in each", set(wrong) <= voice_timing.WEAK, wrong)
+ok("voices: the weak ones listed are still weak", voice_timing.WEAK <= set(wrong), voice_timing.WEAK - set(wrong))
+ok("voices: none suggested is weak", not voice_timing.WEAK & set(SUGGESTED) and not set(wrong) & set(SUGGESTED), wrong)
+
+# the same voices in an audiobook without its times, matched by the reader
+if (node := shutil.which("node")) and voiced:
+    page = (ROOT / "website" / "reader" / "index.html").read_text(encoding="utf-8")
+    code = page[page.index("// <match>"):page.index("function languageOf(")]
+    said = sentences(voice_timing.TEXT)
+    takes = {name: [v["joined"]["length"], v["joined"]["pauses"], v["joined"]["true"]] for name, v in voiced.items()}
+    steps = """
+const {sizes,takes}=JSON.parse(require('fs').readFileSync(0,'utf8')),out={};
+const off=(length,quiet,times)=>{const pcm=new Float32Array(Math.round(length*8000)).map((_,i)=>.3*Math.sin(i*.15));
+ for(const [a,b] of quiet)pcm.fill(0,Math.round(a*8000),Math.round(b*8000));
+ const got=match(sizes,sizes.map((_,i)=>i==0),pausesOf(pcm,8000).pauses,length,[]);
+ return times.filter((t,i)=>got[i]!=null&&Math.abs(got[i]-t)<=1.5).length};
+for(const [name,[a,b,c]] of Object.entries(takes))out[name]=off(a,b,c);
+console.log(JSON.stringify(out))
+"""
+    run = subprocess.run([node, "-e", code + steps], capture_output=True, text=True, encoding="utf-8",
+                         input=json.dumps({"sizes": [len(s) for s in said], "takes": takes}))
+    got = json.loads(run.stdout) if run.returncode == 0 else run.stderr[-300:]
+    far = {n: v for n, v in got.items() if v < 9} if isinstance(got, dict) else None
+    ok("voices: the reader follows each without times", far is not None and set(far) <= voice_timing.READER_WEAK
+       and not set(far) & set(SUGGESTED), far if far is not None else got)
+
 print(f"\n{len(failed)} failed" if failed else "\nall passed")
 sys.exit(bool(failed))

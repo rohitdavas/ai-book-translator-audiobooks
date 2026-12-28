@@ -208,6 +208,13 @@ and `kit/voices.py` (the samples). **Add the engine's name to the `voice` list i
 `split_parts()`** as well: finished parts are found by a hash of it, and without that a
 resumed book could mix two engines.
 
+**A new voice or voice file must still be followed by the highlighting.** Run
+`.venv/bin/python -m kit.voice_timing` (about 45 minutes for all 54 voices; name voices to do
+only those). It records each voice's pauses in `kit/voice_timing.json`, and `kit.tests` replays
+them, without the model, against `kit/narrate/timing.py` and the reader's matching. The tests
+fail if a voice in `kit/voices.py` is not recorded, if the voice file changed since, or if a
+voice cannot be followed. A new engine must also be added to that script.
+
 ## Audiobooks in another language
 
 This is the largest change here, and is off on purpose: the text rules are English.
