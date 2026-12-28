@@ -12,6 +12,11 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-latest, windows-latest]
         python: ["3.10", "3.13"]
+        # GitHub is often short of Mac machines, and a job that gets none fails the whole
+        # run. Ask for one; Linux and Windows still test both versions.
+        exclude:
+          - os: macos-latest
+            python: "3.10"
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
