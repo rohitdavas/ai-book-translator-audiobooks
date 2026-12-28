@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import numpy as np
 
-from . import ebook, reader, shelf, steps
+from . import ebook, eta, reader, shelf, steps
 from .languages import LANGUAGES, find
 from .narrate import model_paths
 from .narration import DEFAULT_VOICE
@@ -211,20 +211,23 @@ class Job:
     def _read(self, line: str) -> None:
         if not line:
             return
-        if percent := re.search(r"([\d.]+)%$", line):
-            self.note = f"{self.note.split(' – ')[0]} – {percent[1]}%"
+        if percent := re.search(r"([\d.]+%)(?:\s+(about .+ left))?$", line):
+            name = line.split("  ")[0].capitalize() if line.startswith("downloading") else self.note.split(" – ")[0]
+            self.note = " · ".join(filter(None, [f"{name} – {percent[1]}", percent[2]]))
             return
         self.lines = [*self.lines[-400:], line]
         if step := re.match(r"\[\s*\d+/(\d+)\]\s*(.*)", line):
             self.done, self.total = self.done + 1, int(step[1])
-            left = re.search(r"about (a|\d+) min(ute)? left", step[2])
+            left = re.search(r"about .+ left", step[2])
             self.note = left[0].capitalize() if left else ""
         elif line.startswith(("downloading", "joining", "the model stopped")):
             self.note = line.capitalize()
         elif "passages to translate" in line:
-            self.note = "Loading the translation model"
+            expected = re.search(r", (under a minute|about .+)$", line)
+            self.note = "Loading the translation model" + (f" · {expected[1]} in all" if expected else "")
         elif " chapters, " in line and " -> " in line:
-            self.note = "Reading the first pages aloud"
+            expected = re.search(r", (under a minute|about .+) to make$", line)
+            self.note = "Reading the first pages aloud" + (f" · {expected[1]} in all" if expected else "")
 
     def stop(self) -> None:
         if self.state != "running":
@@ -439,7 +442,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(302, b"", "text/plain", Location="/")
         elif path == "/api/state":
             self._json({"kit": str(ROOT), "books": books(), "files": kept_files(), "languages": list(LANGUAGES), "voices": voice_list(),
-                        "model": chosen(), "models": choices(), "formats": ebook.SUPPORTED, "job": job.report() if job else None})
+                        "model": chosen(), "models": choices(), "formats": ebook.SUPPORTED, "rates": eta.rates(), "job": job.report() if job else None})
         elif path == "/reader":  # The page asks for files beside it, so its address ends in a slash.
             self._send(302, b"", "text/plain", Location=f"/reader/?{url.query}" if url.query else "/reader/")
         elif path == "/reader/":

@@ -25,6 +25,7 @@ class Plan:
     groups: list[list[str]]
     jobs: list[tuple[list[str], str]]
     title_too: bool
+    whole: int = 0  # Bytes of all the book's passages, also when only a sample is cut.
 
 
 def sound_name(book: Path, sample: bool) -> str:
@@ -32,11 +33,17 @@ def sound_name(book: Path, sample: bool) -> str:
     return f"{book.stem.removesuffix('-sample')}-sample" if sample else book.stem
 
 
+def letters(document: Document) -> int:
+    """How much text is read aloud: what the time that takes goes by."""
+    return sum(len(block.text) for chapter in document for block in chapter.blocks)
+
+
 def plan_translation(book: ebook.Book, to: str, sample: bool = False, title: str | None = None) -> Plan:
     body = re.sub(r"\A---\n.*?\n(?:---|\.\.\.)\n", "", book.markdown, flags=re.DOTALL)
     if to == "English" and is_english(body):
         raise ebook.EbookError("this book is already in English; make the audiobook with audiobook.py")
     groups = passages(body)
+    whole = sum(size("".join(g)) for g in groups)
     if sample:
         long = next((n for n, g in enumerate(groups, 1) if size("".join(g)) > 600), 1)
         groups = groups[:long + 1]
@@ -49,7 +56,7 @@ def plan_translation(book: ebook.Book, to: str, sample: bool = False, title: str
         jobs.append((group, "" if heading else before))
         # At most 900 bytes, so that no script can overfill the model's memory.
         before = "" if heading else group[-1][-600:].encode()[-900:].decode(errors="ignore")
-    return Plan(book, groups, jobs, title_too)
+    return Plan(book, groups, jobs, title_too, whole)
 
 
 def _write_docx(output: Path, text: str) -> None:
@@ -118,6 +125,8 @@ def names_from(text: str) -> dict[str, str]:
 def safe_name(name: str) -> str:
     """A file name that every system takes, for a book of a kind that can be read."""
     name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", Path(name.replace("\\", "/")).name).lstrip(". ")
+    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)", name.split(".")[0].rstrip()):
+        name = f"_{name}"  # Names that Windows keeps for itself.
     while len(name.encode()) > 150:  # Room for what gets added; most systems stop at 255.
         name = Path(name).stem[:-1].rstrip() + Path(name).suffix
     if Path(name).suffix.lower() not in ebook.SUPPORTED:
@@ -134,5 +143,5 @@ def details(path: Path) -> dict:
         raise ebook.EbookError("No readable text was found in this book")
     return {"book": path.name, "title": title, "author": book.author or "",
             "english": is_english(book.markdown), "size": size(book.markdown), "skipped": skipped,
-            "minutes": document.word_count / WORDS_PER_MINUTE,
+            "minutes": document.word_count / WORDS_PER_MINUTE, "letters": letters(document),
             "chapters": [[c.title, c.word_count] for c in document]}

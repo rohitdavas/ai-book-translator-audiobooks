@@ -15,10 +15,12 @@ import base64
 import html
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+from . import eta
 from .narration import DEFAULT_VOICE, english_for
 from .narrate import NarrateError, Settings
 from .narrate.audio import encode, probe_duration, write_wav
@@ -186,7 +188,7 @@ def main() -> int:
                         help="about 1 GB of memory each")
     args = parser.parse_args()
 
-    ensure_models("fp32")
+    ensure_models("fp32", progress=eta.downloads())
     single = available_voices()
     for blend in args.blend:
         unknown = [name for name, _ in parse_voice_blend(blend) if name not in single]
@@ -202,8 +204,10 @@ def main() -> int:
     missing = [v for v in voices if not sample_path(v).exists()]
     if missing:
         with ProcessPoolExecutor(max(1, args.workers)) as pool:
+            started = time.time()
             for done, voice in enumerate(pool.map(render, missing), 1):
-                print(f"  [{done:>2}/{len(missing)}] {voice}", flush=True)
+                note = eta.left((time.time() - started) / done * (len(missing) - done)) if done < len(missing) else ""
+                print(f"  [{done:>2}/{len(missing)}] {voice:<28} {note}", flush=True)
 
     index = FOLDER / "index.html"
     index.write_text(page(voices), encoding="utf-8")

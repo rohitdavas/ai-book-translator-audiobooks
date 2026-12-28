@@ -135,11 +135,12 @@ async function translator(note) {
   if (stopping) throw Error('stopped');
   const { Wllama } = await import(here('../lib/wllama/index.js'));
   const quiet = { debug() {}, log() {}, warn() {}, error() {} };
+  const time = coming();
   wllama = new Wllama({ default: here('../lib/wllama/wllama.wasm').href }, { suppressNativeLog: true, logger: quiet, allowOffline: true });
   const mine = wllama;
   try {
     await mine.loadModelFromUrl(library.translator.address, { n_ctx: 4096, n_threads: 1, n_parallel: 1, n_ubatch: 256, progressCallback: ({ loaded, total }) =>
-      note(loaded < total ? `Downloading the translation model: ${gb(loaded)} of ${gb(total)}` : 'Loading the translation model', loaded < total ? loaded / total : undefined) });
+      note(loaded < total ? `Downloading the translation model: ${gb(loaded)} of ${gb(total)}${time(loaded, total)}` : 'Loading the translation model', loaded < total ? loaded / total : undefined) });
   } catch (error) {
     await mine.exit().catch(() => {});
     throw Error(plain(error, 'The translation model'));
@@ -175,6 +176,15 @@ function left(seconds) {
   if (seconds < 90) return 'About a minute left';
   const minutes = Math.round(seconds / 60);
   return `About ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`} left`;
+}
+
+function coming() {  // How long a download still takes, from how fast it has come so far.
+  let from, had;
+  return (loaded, total) => {
+    if (from === undefined) { from = performance.now(); had = loaded; }
+    const took = (performance.now() - from) / 1000;
+    return took < 3 || loaded <= had || loaded >= total ? '' : ` · ${left(took / (loaded - had) * (total - loaded)).toLowerCase()}`;
+  };
 }
 
 class Clock {  // How fast this computer is, from the work done since it started.
@@ -322,7 +332,8 @@ let voice = null;
 async function speaker(mine) {
   if (stopping) throw Error('stopped');
   voice = new Helper('voice.js');
-  voice.progress = (loaded, total) => noting(mine)(loaded < total ? `Downloading the voice: ${gb(loaded)} of ${gb(total)}` : 'Loading the voice', loaded < total ? loaded / total : undefined);
+  const time = coming();
+  voice.progress = (loaded, total) => noting(mine)(loaded < total ? `Downloading the voice: ${gb(loaded)} of ${gb(total)}${time(loaded, total)}` : 'Loading the voice', loaded < total ? loaded / total : undefined);
   try { await voice.call('load', { model: library.voice.replace('https://huggingface.co/', ''), ...voiceKind }); }
   catch (error) { if (stopping) throw error; throw Error(plain(error, 'The voice')); }
 }
@@ -337,7 +348,8 @@ async function narrate(mine, asked) {
   const keys = parts.map(p => `${voiceKind.dtype}:${codec}-${rate}:${p.key}`), done = [], lost = [];
   for (const key of keys) done.push(await store.get('parts', key));
   mine.total = parts.length; mine.done = done.filter(Boolean).length;
-  const clock = new Clock('audiobook', parts.reduce((n, p, i) => n + (done[i] ? 0 : p.size), 0));
+  const speed = Number(asked.speed) || 1;
+  const clock = new Clock('audiobook', parts.reduce((n, p, i) => n + (done[i] ? 0 : p.size), 0) / speed);
   let failures = 0;
 
   const say = async text => {
@@ -376,7 +388,7 @@ async function narrate(mine, asked) {
     done[number] = { ...sound, starts: starts.map(list => list.map(s => s + sound.delay)), data: new Blob([data]) };
     await store.put('parts', keys[number], done[number]);
     mine.done++; mine.within = 0;
-    mine.note = await clock.end(part.size) || mine.note;
+    mine.note = await clock.end(part.size / speed) || mine.note;
   }
   mine.note = 'Joining the parts';
   // Silence between chapters, from the middle of an encoded stretch of it.

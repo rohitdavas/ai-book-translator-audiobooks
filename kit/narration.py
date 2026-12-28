@@ -97,6 +97,18 @@ def chapters_of(book: Book, title: str, keep_all: bool = False) -> tuple[Documen
     """The chapters to read, and the titles of those left out."""
     document = build_document(book.markdown, fallback_title=title)
     document.title = title
+
+    def key(text: str) -> str:
+        return re.sub(r"\W+", "", text).lower()
+
+    # A title or contents page: nothing but the book's name, its author and chapter titles.
+    if len(document.chapters) > 1:
+        rest = key("".join(b.text for b in document.chapters[0].blocks))
+        names = [title, book.author or "", "table of contents", "contents", *(c.title for c in document.chapters[1:])]
+        for name in sorted(filter(None, map(key, names)), key=len, reverse=True):
+            rest = rest.replace(name, "")
+        if not rest:
+            del document.chapters[0]
     document.everything = list(document.chapters)
     skipped = [] if keep_all else [c.title for c in document if SKIP.match(c.title.strip())]
     if not keep_all:

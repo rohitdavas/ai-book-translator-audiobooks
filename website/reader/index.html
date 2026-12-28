@@ -71,17 +71,17 @@ footer{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 <div class="band top yellow"><div class="in">
 <header><nav aria-label="Main"><b><a href="../" id="home">AI Book Translator &amp; Audiobooks</a></b><a href="../app/">Open the app</a><a href="https://github.com/rohitdavas/ai-book-translator-audiobooks">GitHub</a><button type="button" class="night" data-night></button></nav></header>
 <div class="head"><h1>Read it in both languages</h1>
-<p class="lead">The original on one page, the translation on the other. With an audiobook, each sentence lights up as it is read. A book already in English spreads across both pages.</p></div>
+<p class="lead">Original and translation side by side. With an audiobook, each sentence lights up as it is read.</p></div>
 <p id="say" role="status"></p>
 <label id="drop" class="book">
 <div class="page l" aria-hidden="true"><div class="first"><span lang="ja">第一章</span><span lang="pl">Rozdział pierwszy</span><span lang="ar">الفصل الأول</span><span>Chapter one</span></div></div><i class="ribbon"></i>
-<div class="page r"><input type="file" id="files" multiple accept=".json,application/json,audio/*,.m4b,.m4a,.mp3"><span class="btn red big">Choose your book’s files</span><span>or drop them here</span><span class="soft">The file ending in <code>.reader.json</code>, and the audiobook if you made one. Pick both together.</span></div>
+<div class="page r"><input type="file" id="files" multiple accept=".json,application/json,audio/*,.m4b,.m4a,.mp3"><span class="btn red big">Choose your book’s files</span><span>or drop them here</span><span class="soft">The <code>.reader.json</code> file, plus the audiobook if you made one</span></div>
 </label>
-<div class="row" id="try"><button type="button" id="demo">Try it with a chapter of Kokoro</button><span>Japanese and English, with sound. A small model’s translation, not corrected, so expect mistakes.</span></div>
+<div class="row" id="try"><button type="button" id="demo">Try a demo chapter</button><span>Japanese and English, with sound. Uncorrected machine translation.</span></div>
 </div></div>
 <div class="band" id="how"><div class="in"><h2>Where the files come from</h2>
-<ol><li><a href="../app/">Translate a book in your browser</a>, or with <a href="../#start">the kit</a> on your computer. Either leaves a file ending in <code>.reader.json</code>.</li><li>If you like, make the audiobook too. That adds the time of every sentence.</li><li>Open them here. A book made in this browser opens from the page that made it.</li></ol>
-<p>Nothing is uploaded. The files are read by your browser and stay on your device.</p></div></div>
+<ol><li>Translate a book <a href="../app/">in your browser</a> or with <a href="../#start">the kit</a>. You get a <code>.reader.json</code> file.</li><li>Optional: make the audiobook too.</li><li>Open them here.</li></ol>
+<p>Nothing is uploaded.</p></div></div>
 </main>
 
 <div id="app" hidden>

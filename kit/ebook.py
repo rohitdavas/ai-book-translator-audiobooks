@@ -32,6 +32,9 @@ from lxml import etree
 from markdownify import markdownify
 
 
+_LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬆ": "st"})
+
+
 class EbookError(Exception):
     """The file cannot be read, with a reason worth showing the user."""
 
@@ -57,32 +60,65 @@ def load(path: Path, toc_depth: int = 2) -> Book:
     except (EbookError, OSError, MemoryError):
         raise
     except Exception as exc:  # A damaged file can break its reader in any way.
-        raise EbookError(f"this file is damaged, or is not really a {path.suffix} file "
-                         f"({type(exc).__name__}: {exc})") from exc
+        if type(exc).__name__ == "DependencyError":  # pypdf, for the newer PDF locks.
+            raise EbookError("this PDF is locked in a way that cannot be opened here; "
+                             "print it to a new PDF and use that") from exc
+        raise _damaged(path) from exc
     # Invisible characters: a NUL ends the sentence early for the voice, and soft
     # hyphens and zero-width marks split words.
     book.markdown = re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u200b\u2060\ufeff]", "",
-                           book.markdown.replace("\r\n", "\n").replace("\r", "\n"))
+                           book.markdown.replace("\r\n", "\n").replace("\r", "\n")).translate(_LIGATURES)
     return book
+
+
+def _damaged(path: Path) -> EbookError:
+    return EbookError(f"this file is damaged, or is not really a {path.suffix.lower()} file")
 
 
 def _load(path: Path, toc_depth: int) -> Book:
     ext = path.suffix.lower()
+    if ext in (".md", ".markdown", ".txt", ".html", ".htm", ".xhtml", ".rtf"):
+        start = path.read_bytes()[:4000]
+        odd = sum(byte < 32 and byte not in b"\t\n\f\r\x1b" for byte in start)
+        if ((odd > 0.05 * len(start) and start[:2] not in (b"\xff\xfe", b"\xfe\xff"))
+                or (ext == ".rtf" and start and not start.lstrip().startswith(b"{\\rtf"))):
+            raise _damaged(path)
     if ext in (".md", ".markdown"):
         return _from_markdown(_read_text(path))
     if ext == ".txt":
         return Book(text_to_markdown(_read_text(path)))
     if ext == ".epub":
-        return _from_epub(path, toc_depth)
+        return _headed(_from_epub(path, toc_depth))
     if ext in (".html", ".htm", ".xhtml"):
-        return _from_html(path.read_bytes())
+        return _headed(_from_html(path.read_bytes()))
     if ext == ".pdf":
         return _from_pdf(path)
     if ext in PANDOC:
-        return _from_pandoc(path, PANDOC[ext])
+        return _headed(_from_pandoc(path, PANDOC[ext]))
     if ext in KINDLE:
-        return _from_kindle(path, toc_depth)
+        return _headed(_from_kindle(path, toc_depth))
     raise EbookError(f"cannot read {ext or 'this file'}; supported: {' '.join(SUPPORTED)}")
+
+
+def _headed(book: Book) -> Book:
+    """A file with no headings at all may still name its chapters, on lines of their own:
+    a Word file typed without styles, say."""
+    if not re.search(r"(?m)^#{1,2} ", book.markdown):
+        found = text_to_markdown(book.markdown)
+        if re.search(r"(?m)^# ", found):
+            book.markdown = found
+    return book
+
+
+def _core(path: Path) -> dict[str, str]:
+    """Title and author as a Word or OpenDocument file's properties have them."""
+    try:
+        with zipfile.ZipFile(path) as zf:
+            name = next(n for n in ("docProps/core.xml", "meta.xml") if n in zf.namelist())
+            return {el.tag.rsplit("}", 1)[-1]: " ".join((el.text or "").split())
+                    for el in _parse_xml(zf.read(name)).iter(etree.Element)}
+    except (zipfile.BadZipFile, StopIteration, etree.XMLSyntaxError):
+        return {}
 
 
 def _from_pandoc(path: Path, kind: str) -> Book:
@@ -112,10 +148,11 @@ def _from_pandoc(path: Path, kind: str) -> Book:
             return inside
         return " " if kind in ("Space", "SoftBreak") else words(inside) if isinstance(inside, list) else ""
 
-    book.title = words(about.get("title", [])) or None
+    core = _core(path) if kind in ("docx", "odt") else {}
+    book.title = words(about.get("title", [])) or core.get("title") or None
     author = about.get("author", {})
     first = author["c"][0] if author.get("t") == "MetaList" and author["c"] else author
-    book.author = words(first or []) or None
+    book.author = words(first or []) or core.get("creator") or core.get("initial-creator") or None
     return book
 
 
@@ -305,12 +342,63 @@ _CHAPTER_LINE = re.compile(
 
 def text_to_markdown(text: str) -> str:
     """Promote chapter lines standing alone between blank lines to headings."""
-    lines = [line.strip() for line in text.replace("\r\n", "\n").split("\n")]
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    # Project Gutenberg's own words before and after the book.
+    if start := re.search(r"(?m)^\*\*\* ?START OF TH(?:E|IS) PROJECT GUTENBERG.*$", text):
+        text = text[start.end():]
+    if end := re.search(r"(?m)^\*\*\* ?END OF TH(?:E|IS) PROJECT GUTENBERG.*$", text):
+        text = text[:end.start()]
+    lines = _spaced([line.strip() for line in text.split("\n")])
     alone = [i for i, line in enumerate(lines) if line and (i == 0 or not lines[i - 1])
              and (i + 1 == len(lines) or not lines[i + 1])]
-    chapters = {i for i in alone if _CHAPTER_LINE.match(lines[i])}
+    chapters = {i for i in alone if _CHAPTER_LINE.match(lines[i].strip("*"))}
     chapters |= _numbered(lines, alone)
-    return "\n".join(f"\n# {line}\n" if i in chapters else line for i, line in enumerate(lines))
+    # "CHAPTER I." with its title on the line below.
+    titles = {i: i + 1 for i in range(len(lines) - 1)
+              if (i == 0 or not lines[i - 1]) and _CHAPTER_LINE.match(lines[i]) and 0 < len(lines[i + 1]) <= 60
+              and (i + 2 == len(lines) or not lines[i + 2]) and not lines[i + 1].endswith((",", ";", "?", "!"))}
+    chapters |= set(titles)
+    if not chapters:
+        chapters = _capitals(lines, alone)
+    out = []
+    for i, line in enumerate(lines):
+        if i in titles.values():
+            continue
+        if i in chapters:
+            line = line.strip("*")
+            if i in titles:
+                line = f"{line.rstrip('.:')}: {lines[titles[i]]}"
+            line = f"\n# {line}\n"
+        out.append(line)
+    return "\n".join(out)
+
+
+def _spaced(lines: list[str]) -> list[str]:
+    """A file with no empty lines: give chapter lines their own, and where lines are long,
+    each is a paragraph."""
+    full = sorted(len(line) for line in lines if line)
+    if len(full) < 8 or len(lines) - len(full) > 0.02 * len(lines):
+        return lines
+    long = full[len(full) // 2] > 100
+    out: list[str] = []
+    for line in lines:
+        heading = len(line) <= 60 and _CHAPTER_LINE.match(line)
+        out += ["", line, ""] if heading else [line, ""] if long else [line]
+    return [line for i, line in enumerate(out) if line or (i and out[i - 1])]
+
+
+def _capitals(lines: list[str], alone: list[int]) -> set[int]:
+    """Chapters marked only by a title in capitals."""
+    run = [i for i in alone if 1 < len(lines[i]) <= 60 and lines[i].isupper()
+           and not lines[i].endswith((",", ";", ".", "!", "?"))]
+    return set(run) if len(run) >= 3 and _long_apart(run, lines) else set()
+
+
+def _long_apart(run: list[int], lines: list[str]) -> bool:
+    """Is there a chapter's worth of text after most of these lines?"""
+    words = [len(" ".join(lines[a:b]).split()) + len("".join(lines[a:b])) // 20
+             for a, b in zip(run, [*run[1:], len(lines)])]
+    return sorted(words)[len(words) // 2] > 150
 
 
 def _numbered(lines: list[str], alone: list[int]) -> set[int]:
@@ -336,9 +424,7 @@ def _numbered(lines: list[str], alone: list[int]) -> set[int]:
             count = number
     kept: set[int] = set()
     for run in runs:
-        words = [len(" ".join(lines[a:b]).split()) + len("".join(lines[a:b])) // 20
-                 for a, b in zip(run, [*run[1:], len(lines)])]
-        if len(run) >= 3 and sorted(words)[len(words) // 2] > 150:
+        if len(run) >= 3 and _long_apart(run, lines):
             kept.update(run)
     return kept
 
@@ -633,7 +719,7 @@ def _from_pdf(path: Path) -> Book:
     # Running headers and footers: the same edge line (ignoring its page
     # number) on many pages.
     def shape(line: str) -> str:
-        return re.sub(r"\d+", "", line).strip().lower()
+        return (re.sub(r"\d+", "", line) if len(line) < 80 else line).strip().lower()
 
     edges = Counter(shape(line) for p in pages for line in {*p[:2], *p[-2:]} if line)
     limit = max(4, len(pages) // 10)
@@ -641,8 +727,12 @@ def _from_pdf(path: Path) -> Book:
     def keep(page: list[str], i: int) -> bool:
         if 2 <= i < len(page) - 2:
             return True
-        return not (re.fullmatch(r"\W*(\d+|[ivxlc]+)\W*", page[i], re.IGNORECASE)
-                    or edges[shape(page[i])] >= limit)
+        if re.fullmatch(r"\W*(\d+|[ivxlc]+)\W*", page[i], re.IGNORECASE):
+            return False
+        seen = edges[shape(page[i])]
+        # A line that ends a sentence is the book's own, unless nearly every page has it.
+        return not (seen >= limit and len(page[i]) < 80
+                    and (seen >= 0.8 * len(pages) or not re.search(r"[.!?][\"'”’)\]]*$", page[i])))
 
     marks: dict[int, list[str]] = {}
 
@@ -659,13 +749,34 @@ def _from_pdf(path: Path) -> Book:
 
     lines: list[str] = []
     for number, page in enumerate(pages):
+        page = [line for i, line in enumerate(page) if keep(page, i)]
         for title in marks.get(number, []):
-            lines += ["", f"# {title}", ""]
-        lines += [line for i, line in enumerate(page) if keep(page, i)]
+            _place(page, title)
+        lines += page
     text = _reflow(lines)
+    text = re.sub(r"(?<=[.!?,;:\"'”’])\s?\[\d{1,3}\](?=\s|$)", "", text)  # Footnote numbers.
     info = reader.metadata
     return Book(text if marks else text_to_markdown(text),
                 (info.title if info else None) or None, (info.author if info else None) or None)
+
+
+_ENDS = r"[.!?。！？][\"'”’)\]」』]*"
+_CJK = r"[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]"
+
+
+def _place(page: list[str], title: str) -> None:
+    """Put a bookmark's chapter heading where the page starts it, and take out the printed
+    title, so that it is not read twice. A chapter need not start at the top of its page."""
+    def key(text: str) -> str:
+        return re.sub(r"\W+", "", text).lower()
+
+    for i in range(len(page)):
+        for span in (1, 2, 3):  # A long title runs over several lines.
+            if key(" ".join(page[i:i + span])) == key(title) and key(title):
+                page[i:i + span] = ["", f"# {title}", ""]
+                return
+    at = next((i for i, line in enumerate(page) if _CHAPTER_LINE.match(line)), 0)
+    page[at:at] = ["", f"# {title}", ""]
 
 
 def _reflow(lines: list[str]) -> str:
@@ -681,18 +792,20 @@ def _reflow(lines: list[str]) -> str:
         current = ""
 
     for line in lines:
-        if line.startswith("# ") or _CHAPTER_LINE.match(line):
+        if line.startswith("# ") or (_CHAPTER_LINE.match(line) and not current.endswith((",", "-"))):
             flush()
             out.append(line)
         elif line:
-            if re.search(r"[a-z]-$", current) and line[0].islower():
+            if current.endswith("-") and current[-2:-1].islower() and line[0].islower():
                 current = current[:-1] + line
+            elif current.endswith("\u00ad") or (re.search(_CJK + "$", current) and re.match(_CJK, line)):
+                current += line
             else:
                 current = f"{current} {line}".strip()
-            if len(line) < full * 0.75 and re.search(r"[.!?][\"'”’)]?$", line):
+            if len(line) < full * 0.75 and re.search(_ENDS + r"$", line):
                 flush()
         # Blank lines are ignored mid-sentence: they are usually page breaks.
-        elif re.search(r"[.!?:][\"'”’)]?$", current):
+        elif re.search(_ENDS + r"$|:$", current):
             flush()
     flush()
     return "\n\n".join(out)

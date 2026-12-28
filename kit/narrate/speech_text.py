@@ -363,6 +363,10 @@ def spell_acronyms(text: str, *, extra_known: frozenset[str] = frozenset()) -> s
     return re.sub(r"\b[A-Z]{2,5}\b(?!\.)", replace, text)
 
 
+# Emoji and other little pictures, which the voice would name.
+_PICTURES = re.compile("[\U0001F000-\U0001FAFF\u2600-\u266c\u2670-\u27bf\ufe0f]")
+
+
 def speakable(
     text: str,
     *,
@@ -384,7 +388,7 @@ def speakable(
     if not text or not text.strip():
         return ""
 
-    text = text.translate(_QUOTES)
+    text = _PICTURES.sub("", text).translate(_QUOTES)
     text = expand_urls(text)
     text = book_rules(text)
     text = normalise_symbols(text)

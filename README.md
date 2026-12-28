@@ -208,7 +208,7 @@ Without one, swipe, use the arrow keys, or press the arrows.
 - **In the app:** press "Read side by side" or "Read along" when a book is done.
 - **With the kit:** start either script without a book. Its page lists your books under
   "Your books"; press "Read" beside one.
-- **A book already in English:** choose "Just read it" in the app. No audiobook is needed and
+- **A book already in English:** choose "Read" in the app. No audiobook is needed and
   nothing is translated; the English runs across both pages. Make the audiobook too to hear it.
 - **On the [website](https://rohitdavas.github.io/ai-book-translator-audiobooks/reader/):**
   choose the two files yourself, on a phone too. They stay on your device: nothing is uploaded.
@@ -226,7 +226,9 @@ pauses, so now and then the light is a sentence off.
 
 - **Speed.** Narrating on an 8 GB Apple-silicon MacBook ran about 3.3 times faster than
   listening, so a 10-hour book should take roughly 3 hours. The last step, evening out
-  the volume, prints nothing: about 5 minutes for 4 hours of audio.
+  the volume, takes about 5 minutes for 4 hours of audio. Your own computer's speed is
+  measured as it works: after a sample you are told how long the whole book takes, and
+  while it runs, how long is left.
 - **Interruptions.** Run the same command again, or press "Carry on" on the page. A
   translation loses at most the passage it was on, an audiobook about three minutes of
   sound per worker. Changing the voice or speed starts the narration again.

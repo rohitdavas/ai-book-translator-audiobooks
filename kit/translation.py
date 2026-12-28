@@ -19,6 +19,7 @@ import urllib.request
 from collections.abc import Generator
 from pathlib import Path
 
+from . import eta
 from .languages import LANGUAGES, OTHER_SCRIPTS
 from .narrate import cache_dir
 from .narrate.config import models_dir, total_memory
@@ -207,10 +208,7 @@ def fetch(address: str, sha256: str, target: Path) -> Path:
     for attempt in range(6):  # Each one carries on where the last was cut off.
         if total and have() >= total:
             break
-        done = subprocess.run(["curl", "-fL", "--progress-bar", "--connect-timeout", "30",
-                               "--speed-limit", "1000", "--speed-time", "60",
-                               "-C", "-", "-o", str(part), address]).returncode
-        if done == 0:
+        if _curl(["-C", "-", "-o", str(part), address], have, total) == 0:
             break
         time.sleep(5 * attempt)
     else:
@@ -219,6 +217,25 @@ def fetch(address: str, sha256: str, target: Path) -> Path:
         part.unlink()
         raise TranslateError(f"{target.name} arrived damaged; run it again to download it afresh")
     return part.replace(target)
+
+
+def _curl(arguments: list[str], have, total: int) -> int:
+    """One download by curl, saying every second how far it is and how long it will take."""
+    coming = eta.Download()
+    process = subprocess.Popen(["curl", "-fsSL", "--connect-timeout", "30",
+                                "--speed-limit", "1000", "--speed-time", "60", *arguments])
+    try:
+        while True:
+            if total:
+                print(f"\r  {coming.line(have(), total):<40}", end="", flush=True)
+            try:
+                return process.wait(1)
+            except subprocess.TimeoutExpired:
+                pass
+    finally:
+        if process.poll() is None:
+            process.kill()
+        print(f"\r  {coming.line(have(), total):<40}" if total else "", flush=True)
 
 
 def check_memory(name: str) -> None:
@@ -511,7 +528,10 @@ def translate_all(jobs: list[tuple[list[str], str]], names: dict[str, str], to: 
     keys = [key_of(job, names, to) for job in jobs]
     todo = {key: job for key, job in zip(keys, jobs) if key not in done}
     total, finished = sum(size("".join(g)) for g, _ in todo.values()), 0
-    print(f"{len(todo)} of {len(jobs)} passages to translate into {to} with the {model_name} model", flush=True)
+    speed = f"translate:{model_name}"  # What this computer was measured under.
+    expected = eta.estimate(speed, total)
+    print(f"{len(todo)} of {len(jobs)} passages to translate into {to} with the {model_name} model"
+          + (f", {eta.words(expected)}" if expected and todo else ""), flush=True)
     if todo:
         with Model(model_name) as model, done_file.open("a", encoding="utf-8") as record:
             record.write("\n")
@@ -523,8 +543,9 @@ def translate_all(jobs: list[tuple[list[str], str]], names: dict[str, str], to: 
                     record.flush()
                     os.fsync(record.fileno())  # Kept even if the power goes.
                 finished += size("".join(job[0]))
-                left = (time.time() - started) / finished * (total - finished)
+                took = time.time() - started
+                eta.record(speed, finished, took)
                 note = ("" if finished <= PASSAGE or number == len(todo) else
-                        f"  about {left / 60:.0f} min left" if left > 90 else "  about a minute left")
+                        f"  {eta.left(took / finished * (total - finished))}")
                 print(f"  [{number}/{len(todo)}]{note}", flush=True)
     return [done[key] for key in keys]

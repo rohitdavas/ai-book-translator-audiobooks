@@ -21,7 +21,7 @@ import json
 import sys
 from pathlib import Path
 
-from kit import ebook
+from kit import ebook, eta
 from kit.languages import LANGUAGES, find
 from kit.steps import doubts, plan_translation, save_translation
 from kit.translation import MODELS, TranslateError, check_choice, chosen, explain, translate_all
@@ -84,6 +84,8 @@ def main() -> int:
         print(f"CHECK: {line}")
     words = sum(len(text.split()) for text, _ in results)
     print(f"\n{output}  \"{title}\", {words:,} words, {len(checks)} passages to check")
+    if args.sample and (seconds := eta.estimate(f"translate:{model}", plan.whole)):
+        print(f"The whole book would take {eta.words(seconds)} on this computer.")
     return 0
 
 

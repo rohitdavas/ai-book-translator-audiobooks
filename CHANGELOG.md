@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **How long it will take.** Your computer's speed is measured as it works and remembered. After
+  one sample, the page and the terminal say how long the whole book takes before you start it.
+  While it runs they show the time left, also for downloads and for the last joining step.
+- **More books read properly.** PDFs keep their sentences around page headers and footnotes.
+  Project Gutenberg texts and files with typed chapter titles are split into chapters.
+  Footnote numbers are not read aloud. A damaged file is refused with a short reason.
+  PDFs locked with AES encryption may still be refused.
+- **A plainer page.** Fewer words, and "Just read it" is now "Read".
 - **Turning the page moves the voice.** While a book is read to you, the next or previous page,
   or another chapter, is read from its start.
 - **Night colours.** Every page turns dark when your computer does, with yellow headlines and

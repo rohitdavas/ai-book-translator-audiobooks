@@ -86,8 +86,10 @@ _INLINE_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\[([^\]]+)\]\[[^\]]*\]"), r"\1"),
     # bare autolinks
     (re.compile(r"<(https?://[^>]+)>"), r"\1"),
-    # footnote references
+    # footnote references, also as bare numbers: "[1]", or raised figures after a stop
     (re.compile(r"\[\^[^\]]+\]"), ""),
+    (re.compile(r"(?<=[\w.,;:!?\"'”’)])\[\d{1,3}\]"), ""),
+    (re.compile(r"(?<=[.,;:!?\"”’)])[⁰¹²³⁴-⁹]+"), ""),
     # inline code
     (re.compile(r"`{1,3}([^`]+)`{1,3}"), r"\1"),
     # bold / italic / strikethrough
@@ -224,6 +226,14 @@ def parse_markdown(source: str, *, skip_code: bool = True) -> list[Block]:
         if _HRULE.match(line):
             flush_all()
             index += 1
+            continue
+
+        # a footnote's own text, with the lines that carry it on
+        if re.match(r"\[\^[^\]]+\]:", stripped):
+            flush_all()
+            index += 1
+            while index < len(lines) and lines[index].startswith(("    ", "\t")) and lines[index].strip():
+                index += 1
             continue
 
         heading = _HEADING.match(line)

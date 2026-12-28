@@ -597,6 +597,72 @@ plain, whole = ebook._from_word(D / "w.docx"), ebook.load(D / "w.docx")
 ok("Word without pandoc reads the same", (plain.markdown, plain.title, plain.author) ==
    (whole.markdown.replace("*", ""), whole.title, whole.author), plain)
 
+# files as they come: Gutenberg text, typed Word files, PDFs with headers, bookmarks and footnotes
+body = "He walked on for a long while and said nothing to anyone at all. " * 30
+gut = ("Licence.\n\n*** START OF THE PROJECT GUTENBERG EBOOK X ***\n\n" +
+       "".join(f"CHAPTER {n}.\nThe {w}\n\n{body}\n\n" for n, w in (("I", "Road"), ("II", "Sea"))) +
+       "*** END OF THE PROJECT GUTENBERG EBOOK X ***\nMore licence.")
+made = ebook.text_to_markdown(gut)
+ok("Gutenberg: titles under chapter lines, no licence",
+   re.findall(r"(?m)^# .*", made) == ["# CHAPTER I: The Road", "# CHAPTER II: The Sea"] and "icence" not in made, made[:200])
+made = ebook.text_to_markdown("\n".join(f"Chapter {n}\n" + "\n".join([body] * 3) for n in (1, 2, 3)))
+ok("no empty lines: chapters and paragraphs still found", made.count("# Chapter") == 3 and made.count("\n\nHe walked") >= 6)
+made = ebook.text_to_markdown("".join(f"{t}\n\n{body}\n\n" for t in ("THE ROAD", "THE SEA", "THE END OF IT")))
+ok("chapters named in capitals", re.findall(r"(?m)^# .*", made) == ["# THE ROAD", "# THE SEA", "# THE END OF IT"])
+(D / "typed.html").write_text("".join(f"<p><b>Chapter {n}</b></p><p>{body}</p>" for n in (1, 2)), encoding="utf-8")
+ok("a file with no headings but chapter lines", ebook.load(D / "typed.html").markdown.count("# Chapter") == 2)
+for name, raw in (("noise.html", bytes(range(32)) * 40), ("noise.rtf", b"not rich text at all, only words")):
+    (D / name).write_bytes(raw)
+    try:
+        ok(f"refused: {name}", False, ebook.load(D / name).markdown[:50])
+    except ebook.EbookError as e:
+        ok(f"refused: {name}", "damaged" in str(e) and "(" not in str(e), e)
+
+
+class Page:
+    def __init__(self, text): self.text = text
+    def extract_text(self): return self.text
+
+
+class Pdf:
+    is_encrypted, metadata = False, None
+
+    def __init__(self, path):
+        self.pages = [Page(f"{n}   My Book\nThe clerk counted the letters one by one and then\n"
+                           "put them all away in the drawer of the old desk\nwhere nobody would ever look for them again,\n"
+                           + ("Chapter 2\nThe Sea\n" if n == 3 else "") +
+                           "which was, he thought, the best thing for letters.[1]\n" + ("he said." if n % 2 else f"Or so {n}.")
+                           + "\nPage " + str(n) + " of 9")
+                      for n in range(1, 10)]
+        self.outline = [type("M", (), {"title": t, "at": p})() for t, p in (("The Road", 0), ("The Sea", 2))]
+
+    def get_destination_page_number(self, item): return item.at
+
+
+import pypdf
+real, pypdf.PdfReader = pypdf.PdfReader, Pdf
+made = ebook._from_pdf(Path("x.pdf")).markdown
+pypdf.PdfReader = real
+ok("PDF: running header and page numbers go", "My Book" not in made and "of 9" not in made, made[:300])
+ok("PDF: a sentence that ends half the pages stays", made.count("he said.") == 5, made.count("he said."))
+ok("PDF: footnote numbers go", "[1]" not in made)
+ok("PDF: a chapter starts where its title is printed, said once",
+   re.findall(r"(?m)^# .*", made) == ["# The Road", "# The Sea"] and made.count("The Sea") == 1
+   and made.index("# The Sea") > made.index("Chapter 2"), made)
+titled = ebook.Book("Contents\n\nMy Book\n\n# One\n\nText.\n\n# Two\n\nMore.")
+ok("a title and contents page is not a chapter", [c.title for c in chapters_of(titled, "My Book")[0]] == ["One", "Two"])
+
+# what must not be read out
+from kit.narrate.document import parse_markdown
+
+said = " | ".join(b.text for b in parse_markdown("A fact.[^1] Another.[2] A third.\u00b9\u00b2 It is 5 km\u00b2.\n\n[^1]: The note,\n    which goes on.\n\nThe end."))
+ok("footnote marks and notes are not read", said == "A fact. Another. A third. It is 5 km\u00b2. | The end.", said)
+ok("emoji are not named aloud", speakable("Good \U0001f600 morning \u2728") == "Good morning")
+
+from kit.steps import safe_name
+
+ok("names Windows keeps for itself", [safe_name(n) for n in ("CON.txt", "lpt1.pdf", "Console.txt")] == ["_CON.txt", "_lpt1.pdf", "Console.txt"])
+
 # old encodings
 SAMPLES = {
     "fr cp1252": "Longtemps, je me suis couché de bonne heure. Parfois, à peine ma bougie éteinte, mes yeux se fermaient si vite que je n’avais pas le temps de me dire : « Je m’endors. » Et, une demi-heure après, la pensée qu’il était temps de chercher le sommeil m’éveillait.",
@@ -714,6 +780,48 @@ with web.Server(("127.0.0.1", 0), web.Handler) as server:
                  "/reader/demo/..%5cindex.html", "/reader/demo/nothing.json"):
         ok(f"kit keeps to the demo folder: {path}", get(path)[0] == 404, get(path)[0])
     server.shutdown()
+
+# how long things take: measured on this computer, remembered, and said before the work starts
+from kit import eta
+
+with tempfile.TemporaryDirectory() as d:
+    real, eta.FILE = eta.FILE, Path(d) / "new" / "rates.json"
+    for seconds, said in ((20, "under a minute"), (300, "about 5 min"), (3600, "about 1 h 0 min"), (7500, "about 2 h 5 min")):
+        ok(f"time said: {seconds} s", eta.words(seconds) == said, eta.words(seconds))
+    ok("time left, at the end", eta.left(50) == "about a minute left" and eta.left(600) == "about 10 min left", eta.left(50))
+    ok("nothing measured: no guess", eta.estimate("audiobook", 1000) is None and eta.rates() == {})
+    eta.record("audiobook", 100, 0.5)
+    ok("too short to measure", eta.rates() == {})
+    eta.record("audiobook", 3000, 100)
+    ok("a measured speed gives the time", eta.estimate("audiobook", 60000) == 2000, eta.estimate("audiobook", 60000))
+    eta.record("audiobook", 50, 5)
+    ok("a short run does not undo a long one", eta.rates()["audiobook"] == 30, eta.rates())
+    eta.record("audiobook", 1200, 60)
+    ok("a newer long run counts", eta.rates()["audiobook"] == 20, eta.rates())
+    for damaged in ("not json", "[1]", '{"audiobook": 5}', '{"audiobook": [0, 9]}'):
+        eta.FILE.write_text(damaged, encoding="utf-8")
+        ok(f"damaged speeds are ignored: {damaged}", eta.estimate("audiobook", 100) is None, eta.rates())
+    coming = eta.Download()
+    first, coming.since = coming.line(100, 1000), coming.since - 100
+    second = coming.line(200, 1000)
+    ok("download: no time before there is a speed", first == "10.0%", first)
+    ok("download: time left", second == "20.0%  about 13 min left", second)
+    eta.FILE = real
+
+# what the page shows of what the scripts print
+shown = web.Job.__new__(web.Job)
+shown.note, shown.lines, shown.done, shown.total = "", [], 0, 0
+for line, note in (
+        ("3 of 3 passages to translate into English with the 1.8b model, about 2 h 5 min",
+         "Loading the translation model · about 2 h 5 min in all"),
+        ("Tale: 2 chapters, 90 words -> /a, b/tale.m4b, under a minute to make", "Reading the first pages aloud · under a minute in all"),
+        ("Tale: 2 chapters, 90 words -> /a, b/tale.m4b", "Reading the first pages aloud"),
+        ("[  1/9] One   0:01:00  about 1 h 4 min left", "About 1 h 4 min left"),
+        ("downloading voices.bin  12.0%", "Downloading voices.bin – 12.0%"),
+        ("downloading voices.bin  40.0%  about 3 min left", "Downloading voices.bin – 40.0% · about 3 min left"),
+        ("55.0%  about a minute left", "Downloading voices.bin – 55.0% · about a minute left")):
+    shown._read(line)
+    ok(f"page shows: {line[:40]}", shown.note == note, shown.note)
 
 # day and night: every page follows the system, has a switch, and takes its colours from the theme
 from kit import voices

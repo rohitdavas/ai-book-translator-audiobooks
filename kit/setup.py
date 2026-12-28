@@ -11,7 +11,7 @@ import argparse
 import shutil
 import sys
 
-from . import translation
+from . import eta, translation
 from .narrate import NarrateError, cache_dir
 from .narrate.models import ensure_models
 
@@ -41,7 +41,7 @@ def main() -> int:
         shutil.unpack_archive(packed, tools)
         packed.unlink()
     print("voice model", flush=True)
-    ensure_models("fp32")
+    ensure_models("fp32", progress=eta.downloads())
 
     memory, cuda = translation.nvidia()
     no_card = ""

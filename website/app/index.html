@@ -12,9 +12,8 @@
 body { display: flex; min-height: 100vh; }
 .top { flex: 1; }
 .in { width: 100%; }
-.head { min-height: 112px; }
-.head h1:has(+ [hidden]) { grid-column: 1 / -1; }
-#choice .lead { margin-top: 14px; }
+.head { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin: 24px 0 28px; }
+.site .head h1 { font-size: clamp(32px, 3.6vw, 46px); }
 .unseen { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 #heading:focus { outline: none; }
 .book { margin-bottom: 52px; }
@@ -93,7 +92,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-heigh
   #side { order: 0; width: auto; height: auto; position: static; padding: 24px max(5vw, 16px) 32px; border-right: 0; border-top: 2px solid var(--edge); }
   #folders button, #folders summary { min-height: 44px; }
 }
-@media (max-width: 860px) { .head { min-height: 0; } }
 @media (max-width: 640px) {
   #drop .l, #or { display: none; }
   #form.sampled > .r { order: -1; border-bottom: 1px solid var(--line); }
@@ -109,14 +107,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-heigh
 <header><nav aria-label="Main"><b><a href="../" id="home">AI Book Translator &amp; Audiobooks</a></b><a href="../reader/">Reader</a><a href="https://github.com/rohitdavas/ai-book-translator-audiobooks">GitHub</a><button type="button" class="night" data-night></button></nav></header>
 <main>
 <div class="head">
-  <h1 id="heading" tabindex="-1">Add a book</h1>
   <div id="choice">
     <fieldset class="opts"><legend class="unseen">What to make</legend>
-      <label><input type="radio" name="kind" value="translate"><span>Translate it</span></label>
-      <label><input type="radio" name="kind" value="audiobook"><span>Make an audiobook</span></label>
-      <label><input type="radio" name="kind" value="read"><span>Just read it</span></label></fieldset>
-    <p class="lead" id="lead"></p>
+      <label><input type="radio" name="kind" value="translate"><span>Translate</span></label>
+      <label><input type="radio" name="kind" value="audiobook"><span>Audiobook</span></label>
+      <label><input type="radio" name="kind" value="read"><span>Read</span></label></fieldset>
   </div>
+  <h1 id="heading" tabindex="-1">Add a book</h1>
+  <p class="lead" id="lead"></p>
 </div>
 <div class="message card bad" id="message" role="status" hidden></div>
 <p class="message card" id="cannot" hidden></p>
@@ -130,7 +128,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-heigh
     <input type="file" id="file">
     <span class="btn red big">Choose a file</span>
     <span id="or">or drop it here</span>
-    <span class="soft">EPUB, Kindle, PDF, Word or text.<br><span id="private"></span></span>
+    <span class="soft">EPUB, Kindle, PDF, Word, text<br><span id="private"></span></span>
   </div>
 </label>
 
@@ -173,11 +171,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-heigh
     <div id="running">
       <progress id="bar" aria-label="Progress"></progress>
       <p id="note" role="status"></p>
-      <p class="soft" id="stay">Keep this page open and in view.</p>
+      <p class="soft" id="stay">Keep this page open.</p>
       <button type="button" id="stop">Stop</button>
     </div>
     <div id="ended"></div>
-    <details id="log-box" class="soft"><summary>What it printed</summary><pre id="log" tabindex="0"></pre></details>
+    <details id="log-box" class="soft"><summary>Log</summary><pre id="log" tabindex="0"></pre></details>
   </div>
 </form>
 </main>
@@ -187,20 +185,20 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-heigh
   <section id="shelf" aria-labelledby="h-shelf"><h2 id="h-shelf">Your books</h2>
     <div id="folders"></div></section>
   <details id="kept"><summary id="kept-size"></summary>
-    <p class="soft">On this computer only. Your browser may clear it, so download what you want to keep.</p>
+    <p class="soft">Your browser may clear these. Download what you want to keep.</p>
     <ul class="rows" id="keeps" style="margin-top:10px"></ul></details>
 </aside>
 
 <script type="module">
 const $ = id => document.getElementById(id), form = $('form');
 const TEXT = {
-  translate: { lead: 'From any of 102 languages into English.', title: 'Title in the translation',
-               ask: 'See how it reads', sampled: 'How does it read?', go: 'Translate the whole book',
+  translate: { lead: '102 languages into English', title: 'Title in the translation',
+               ask: 'See how it reads', sampled: 'How does it read?', go: 'Translate the book',
                sampling: 'Translating a page or so', working: 'Translating your book', done: 'Your book is ready' },
-  audiobook: { lead: 'From a book in English.', title: 'Title',
-               ask: 'Hear how it sounds', sampled: 'How does it sound?', go: 'Make the whole audiobook',
+  audiobook: { lead: 'For books in English', title: 'Title',
+               ask: 'Hear how it sounds', sampled: 'How does it sound?', go: 'Make the audiobook',
                sampling: 'Reading a minute aloud', working: 'Reading your book aloud', done: 'Your audiobook is ready' },
-  read: { lead: 'A book in English, as it is. Nothing to wait for.', title: 'Title', ask: 'Ready to read' },
+  read: { lead: 'For books in English', title: 'Title', ask: 'Ready to read' },
 };
 const ENDED = { failed: 'That did not work', stopped: 'Stopped for now', interrupted: 'Carry on?' };
 let kind = ['#audiobook', '#read'].includes(location.hash) ? location.hash.slice(1) : 'translate';
@@ -236,7 +234,7 @@ const button = (textContent, onclick, className = '') => el('button', { type: 'b
 
 function message(text) {
   $('message').hidden = !text;
-  $('message').replaceChildren(text || '');
+  $('message').replaceChildren(text ? text[0].toUpperCase() + text.slice(1) : '');
   if (text) $('message').scrollIntoView({ block: 'nearest' });
 }
 
@@ -303,7 +301,7 @@ function show() {
   // Right page: what to do with it
   $('ask').hidden = !asking;
   $('instead').hidden = $('switch').hidden = !foreign && !already;
-  $('instead').textContent = foreign ? `This book is not in English. ${kind === 'read' ? 'Translate it, then read both side by side.' : 'Audiobooks are read in English.'}` : 'There is nothing to translate, unless you want another language.';
+  $('instead').textContent = foreign ? (kind === 'read' ? 'Not in English. Translate it to read both side by side.' : 'Not in English. Audiobooks are English only.') : 'Or pick another language.';
   $('switch').textContent = foreign ? 'Translate it' : 'Make the audiobook';
   $('switch').classList.toggle('red', !already);
   // A book in English needs no translation to be read.
@@ -314,13 +312,16 @@ function show() {
   const [first, second] = sampled() && !taste ? [$('go'), $('sample')] : [$('sample'), $('go')];
   first.classList.add('red'); second.classList.remove('red');
   if ($('actions').firstElementChild !== first) $('actions').prepend(first);
-  $('sample').textContent = sampled() ? 'Another sample' : taste ? 'Hear the sample' : 'Try a sample first';
+  $('sample').textContent = sampled() ? 'Another sample' : taste ? 'Hear the sample' : 'Try a sample';
   $('go').textContent = taste ? 'Back to the whole book' : text.go;
   $('go').hidden = taste && !whole;
   $('go').onclick = () => { if (!taste) return start(false); choose('translate'); open(whole); };
-  const rate = state?.rates?.[kind];
-  $('takes').hidden = !rate || !book || $('actions').hidden || taste;
-  if (rate && book) $('takes').textContent = `The whole book takes ${about(book.size / rate / 60)} on this computer.`;
+  // The kit keeps a speed for each translation model; the browser has the one.
+  const rate = (kind === 'translate' && state?.rates?.['translate:' + model?.name]) || state?.rates?.[kind];
+  const work = kind === 'translate' ? book?.size : book?.letters / form.speed.value;
+  $('takes').hidden = !book || $('actions').hidden || taste;
+  $('takes').textContent = rate ? `The whole book takes ${about(work / rate / 60)} on this computer.`
+    : 'A sample also shows how long the whole book takes on this computer.';
   $('slow').textContent = state?.voice?.about ?? '';
   $('slow').hidden = kind !== 'audiobook' || foreign || !$('slow').textContent;
   $('extra').hidden = true;
@@ -360,7 +361,7 @@ function tell(model) {
   const box = $('extra'), which = kind === 'audiobook' ? 'the voice' : `the ${model.label} translation model`;
   const others = kind === 'translate' && state.models.filter(m => !m.why_not).length > 1;
   box.hidden = false;
-  box.firstElementChild.replaceChildren(`Downloads ${which} first: ${size(model.size)}, once. `, el('span', { textContent: 'Details' }));
+  box.firstElementChild.replaceChildren(`First use downloads ${which}: ${size(model.size)}. `, el('span', { textContent: 'Details' }));
   box.lastElementChild.replaceChildren(
     el('p', {}, 'From ', el('a', { href: model.page, target: '_blank', rel: 'noopener', textContent: model.page.replace('https://', '') }), '.'),
     ...(model.program ? [el('p', { textContent: `The program that runs it comes too: ${size(model.program)}, from ${model.program_from}.` })] : []),
@@ -591,17 +592,17 @@ async function drawJob() {
         await leave(); choose('audiobook'); open(made);
       }));
       parts.push(await download('Download', job.output, 'btn red big'), ...(next.children.length ? [next] : []),
-        el('p', { className: 'soft', textContent: job.folder ? `Saved as ${job.output} in ${job.folder}` : 'It is kept in this browser only until your browser clears it.' }));
-      if (job.read && inBrowser()) parts.push(await download('Download the reader’s file, to read on another device', job.read, 'soft'));
+        el('p', { className: 'soft', textContent: job.folder ? `Saved as ${job.output} in ${job.folder}` : 'Your browser may clear this copy. Download to keep it.' }));
+      if (job.read && inBrowser()) parts.push(await download('Reader file, for another device', job.read, 'soft'));
     }
-    if (job.reused) parts.push(el('p', { className: 'soft', textContent: 'This was made before, so nothing was run.' }),
+    if (job.reused) parts.push(el('p', { className: 'soft', textContent: 'Already made.' }),
       ...(book?.book === job.book ? [button('Make it again', () => start(sample, false, true), 'link')] : []));
     if (job.checks.length) parts.push(el('details', {},
       el('summary', { textContent: `${job.checks.length} passage${job.checks.length === 1 ? '' : 's'} worth checking` }),
       el('ol', { tabIndex: 0 }, ...job.checks.map(c => el('li', { textContent: c })))));
   } else if (ENDED[job.state]) {
     if (job.state === 'failed') parts.push(el('p', { className: 'bad', textContent: job.error }));
-    parts.push(el('p', { textContent: 'What was done so far is kept.' }),
+    parts.push(el('p', { textContent: 'Progress is kept.' }),
       el('div', { className: 'row' }, button('Carry on', () => start(false, true), 'red big'), button('Not now', leave, 'big')));
   }
   $(sample && job.state === 'done' ? 'result' : 'ended').replaceChildren(...parts);
@@ -652,7 +653,7 @@ player.onpause = player.onended = () => $('hear').textContent = 'Listen';
   if (['localhost', '127.0.0.1'].includes(location.hostname)) try { state = await call('/api/state'); } catch { /* Not the kit. */ }
   if (!state) try { engine = await import('./engine.js'); state = await call('/api/state'); }
   catch (error) { console.error(error); return message('This page could not start. It needs a current browser, and does not work in some private windows.'); }
-  $('private').textContent = `It stays ${inBrowser() ? 'in this browser' : 'on this computer'}.`;
+  $('private').textContent = `Stays ${inBrowser() ? 'in this browser' : 'on this computer'}`;
   if (!inBrowser()) $('home').removeAttribute('href');
   for (const kind in state.saves) for (const option of [...form[`format-${kind}`].options]) if (!state.saves[kind].includes(option.value)) option.remove();
   $('file').accept = state.formats.join(',');

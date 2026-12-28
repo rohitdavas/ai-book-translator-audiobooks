@@ -25,7 +25,7 @@ import sys
 import time
 from pathlib import Path
 
-from kit import ebook, reader
+from kit import eta, ebook, reader
 from kit.languages import is_english
 from kit.narrate import NarrateError, Narrator, Settings
 from kit.narrate.audio import probe_duration
@@ -35,7 +35,7 @@ from kit.narrate.models import ensure_models
 from kit.narrate.pipeline import times_of
 from kit.narration import (DEFAULT_VOICE, WORDS_PER_MINUTE, add_cover, chapters_of, clock, english_for,
                            first_words, work_folder)
-from kit.steps import sound_name
+from kit.steps import letters, sound_name
 
 FORMATS = ("m4b", "mp3", "flac", "wav")
 
@@ -112,12 +112,15 @@ def main() -> int:
             print(f"{number:>4}  {chapter.title[:60]:<60} {chapter.word_count:>7,} words")
         minutes = document.word_count / WORDS_PER_MINUTE / args.speed
         print(f"\n{document.word_count:,} words, very roughly {clock(minutes * 60)} of audio")
+        if seconds := eta.estimate("audiobook", letters(document) / args.speed):
+            print(f"Making it takes {eta.words(seconds)} on this computer.")
         return 0
     if args.chapters:
         chosen = parse_chapters(args.chapters, len(document))
         document.chapters = [c for n, c in enumerate(document, 1) if n in chosen]
         if not document.chapters:
             raise ValueError(f"--chapters {args.chapters} matches nothing; see --list")
+    everything = letters(document)
     # A translation's sample is read whole: the reader shows the same text with the voice.
     if args.sample and not args.book.stem.endswith("-sample"):
         document = first_words(document, 150)
@@ -149,7 +152,7 @@ def main() -> int:
                                "or brew install ffmpeg (Mac)")
     check_writable(output)
     one_at_a_time()
-    ensure_models(settings.variant)  # Workers load the model but never download it.
+    ensure_models(settings.variant, progress=eta.downloads())  # Workers load the model but never download it.
     known = set(narrator.voices())
     unknown = [v.split(":")[0].strip() for v in args.voice.split(",")
                if v.split(":")[0].strip() not in known]
@@ -158,27 +161,34 @@ def main() -> int:
                          "list them with: .venv/bin/python -m kit.narrate --list-voices")
 
     narrator.settings = settings.with_(work_dir=work_folder())
-    print(f"{title}: {len(document)} chapters, {document.word_count:,} words -> {output}")
+    work = letters(document) / args.speed
+    expected = eta.estimate("audiobook", work)
+    print(f"{title}: {len(document)} chapters, {document.word_count:,} words -> {output}"
+          + (f", {eta.words(expected)} to make" if expected else ""))
     keep_awake()
-    started, reused = time.time(), 0.0
+    started, reused, sound, spoken_at = time.time(), 0.0, 0.0, time.time()
 
     def report(p) -> None:
-        nonlocal reused
+        nonlocal reused, sound, spoken_at
+        sound, spoken_at = sound + p.seconds, time.time()
         if p.cached:
             reused = p.share
             note = "already done"
         else:
-            minutes = (time.time() - started) / max(p.share - reused, 1e-6) * (1 - p.share) / 60
-            note = (f"about {minutes:.0f} min left" if minutes > 1.5 else
-                    "about a minute left" if p.share < 1 else "")
+            took, new = time.time() - started, max(p.share - reused, 1e-6)
+            eta.record("audiobook", work * new, took)
+            note = eta.left(took / new * (1 - p.share)) if p.share < 1 else ""
         print(f"  [{p.index + 1:>3}/{p.total}] {p.title[:50]:<50} {clock(p.seconds)}  {note}", flush=True)
         if p.index + 1 == p.total:
-            print("  joining the parts and evening out the volume", flush=True)
+            # 48 seconds of sound a second, until this computer has been measured.
+            joining = sound / eta.rates().get("join", 48)
+            print(f"  joining the parts and evening out the volume, {eta.words(joining)}", flush=True)
 
     # Made aside: only a whole and checked file gets into the book's folder.
     making = cache_dir() / "making" / output.name
     making.parent.mkdir(parents=True, exist_ok=True)
     result = narrator.render_document(document, making, progress=report)
+    eta.record("join", result.duration, time.time() - spoken_at)
     if book.cover and fmt in ("m4b", "mp3"):
         add_cover(making, book.cover)
     heard = probe_duration(making)
@@ -196,6 +206,8 @@ def main() -> int:
         print(f"CHECK: could not be read aloud: {text[:90]}")
     print(f"\n{output}  {clock(result.duration)}, {len(result.chapters)} chapters, "
           f"made in {clock(time.time() - started)}")
+    if args.sample and (seconds := eta.estimate("audiobook", everything / args.speed)):
+        print(f"The whole book would take {eta.words(seconds)} on this computer.")
     return 0
 
 

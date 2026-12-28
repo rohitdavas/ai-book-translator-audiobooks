@@ -42,8 +42,9 @@ also reports whether `ffmpeg` is missing on a Mac. Ask before installing it.
    whole book, unless they already chose or told you to go ahead.
 4. **Narrate.** `audiobook.py BOOK --voice NAME` (it keeps the computer awake).
    Run it in the background: a 10-hour book takes
-   an estimated 3 hours on an 8 GB Apple-silicon MacBook. Estimate the time
-   from `--list`: audio length divided by about 3.3.
+   an estimated 3 hours on an 8 GB Apple-silicon MacBook. `--list` says the
+   time once this computer has been measured (after any sample); until then, audio length
+   divided by about 3.3.
 5. **Verify, then report.** The command checks the file's length itself and
    exits non-zero on failure. Confirm the chapters with
    `ffprobe -v error -show_chapters BOOK.m4b`, then tell the user the path,
@@ -67,7 +68,7 @@ translate and narrate at the same time.
 Both scripts leave `BOOK-en.reader.json` beside the book: both languages by sentence, and
 from `audiobook.py` the time of each. To read, the user starts either script without a book
 and presses "Read" beside it under "Your books" (an
-English book needs no translation or audiobook: "Just read it"), or opens that file and the audiobook on the website's
+English book needs no translation or audiobook: "Read"), or opens that file and the audiobook on the website's
 `reader/` page. If a book has none, run `translate.py` on it again (finished passages are kept).
 
 ## When something is wrong
