@@ -38,6 +38,7 @@ from .voices import SUGGESTED, listed, sample_path
 
 PORT = 8765
 AUDIO = (".m4b", ".mp3")
+SOUNDS = (*AUDIO, ".flac", ".wav")
 WEBSITE = ROOT / "website"  # The reader and the theme are the same there and here.
 
 
@@ -64,10 +65,31 @@ def books() -> list[str]:
             if f.suffix.lower() in ebook.SUPPORTED and not f.stem.endswith(("-sample", ".part"))]
 
 
+@lru_cache(maxsize=64)
+def _sound(path: Path, _changed: float) -> str:
+    """The audio a reader file names, if any."""
+    return (reader.load(path) or {}).get("audio") or ""
+
+
 def kept_files() -> list[dict]:
-    """Everything in the books folder, for the page's folders."""
-    return [{"name": f.name, "folder": shelf.folder_of(f.name) if f.parent == BOOKS else f.parent.name,
-             "time": f.stat().st_mtime * 1000, "size": f.stat().st_size} for f in newest(shelf.files(BOOKS))]
+    """What can be used in the books folder, for the page's folders: nothing half made, and
+    no sample's audio whose text has since been written anew."""
+    shown = []
+    for f in newest(shelf.files(BOOKS)):
+        found = f.stat()
+        if not found.st_size or f.name.removesuffix(reader.ENDING).removesuffix(f.suffix).endswith(".part"):
+            continue
+        entry = {"name": f.name, "folder": shelf.folder_of(f.name) if f.parent == BOOKS else f.parent.name,
+                 "time": found.st_mtime * 1000, "size": found.st_size}
+        if f.name.endswith(reader.ENDING):
+            sound = _sound(f, found.st_mtime)
+            entry["sound"] = sound if sound and (f.parent / sound).is_file() else ""
+        elif f.suffix.lower() in SOUNDS and f.stem.endswith("-sample"):
+            beside = reader.beside(f)
+            if beside.is_file() and _sound(beside, beside.stat().st_mtime) != f.name:
+                continue
+        shown.append(entry)
+    return shown
 
 
 def save_upload(name: str, source, length: int) -> str:

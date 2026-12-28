@@ -30,6 +30,7 @@ from kit.languages import is_english
 from kit.narrate import NarrateError, Narrator, Settings
 from kit.narrate.audio import probe_duration
 from kit.narrate.document import Document
+from kit.narrate.config import cache_dir
 from kit.narrate.models import ensure_models
 from kit.narrate.pipeline import times_of
 from kit.narration import (DEFAULT_VOICE, WORDS_PER_MINUTE, add_cover, chapters_of, clock, english_for,
@@ -174,13 +175,17 @@ def main() -> int:
         if p.index + 1 == p.total:
             print("  joining the parts and evening out the volume", flush=True)
 
-    result = narrator.render_document(document, output, progress=report)
+    # Made aside: only a whole and checked file gets into the book's folder.
+    making = cache_dir() / "making" / output.name
+    making.parent.mkdir(parents=True, exist_ok=True)
+    result = narrator.render_document(document, making, progress=report)
     if book.cover and fmt in ("m4b", "mp3"):
-        add_cover(output, book.cover)
-    heard = probe_duration(output)
+        add_cover(making, book.cover)
+    heard = probe_duration(making)
     if abs(heard - result.duration) > 2:
-        raise ValueError(f"{output} is {clock(heard)} long but should be {clock(result.duration)}; "
+        raise ValueError(f"{making} is {clock(heard)} long but should be {clock(result.duration)}; "
                          "the finished parts are kept, so run the same command again")
+    shutil.move(making, output)
     # Only now: until the file exists, a retry carries on from these.
     for part in result.parts:
         part.unlink(missing_ok=True)

@@ -661,6 +661,23 @@ ok("reuse: with no record, a whole book counts and a sample is made again",
 web.note(web.in_books("Tale.txt"), made, asked)
 made.unlink()
 ok("reuse: a deleted file is made again", not web.made_before(web.in_books("Tale.txt"), made, asked))
+
+def listed(*names):
+    for name, content in names:
+        (web.BOOKS / "Tale" / name).write_bytes(content)
+    return {f["name"]: f for f in web.kept_files() if f["folder"] == "Tale"}
+
+
+shown = listed(("Tale-pl.part.epub", b"half"), ("Tale-pl-sample.part.mp3", b"half"), ("Tale-empty.mp3", b""))
+ok("shelf: nothing half made is shown", not any(".part" in n or "empty" in n for n in shown), list(shown))
+reader.save(web.BOOKS / "Tale" / "Tale-en-sample.reader.json", [], "Tale", None, "en")
+shown = listed(("Tale-en-sample.md", b"text"), ("Tale-en-sample.mp3", b"sound"), ("Tale-en.m4b", b"sound"))
+ok("shelf: a sample's audio that its text no longer names is not shown, a whole audiobook is",
+   "Tale-en-sample.mp3" not in shown and "Tale-en.m4b" in shown and shown["Tale-en-sample.reader.json"].get("sound") == "", list(shown))
+reader.save(web.BOOKS / "Tale" / "Tale-en-sample.reader.json", [], "Tale", None, "en", "Tale-en-sample.mp3")
+shown = listed()
+ok("shelf: text and sound of a sample are known to go together",
+   "Tale-en-sample.mp3" in shown and shown["Tale-en-sample.reader.json"].get("sound") == "Tale-en-sample.mp3", shown)
 web.BOOKS = was
 
 # the links of the website's pages, on the kit's own server

@@ -8,10 +8,9 @@
 <meta name="description" content="Translate an ebook, make it an audiobook and read both languages side by side. The models run in your own browser. Your book is not sent anywhere.">
 <link rel="stylesheet" href="../theme.css">
 <style>
-body { display: flex; flex-direction: column; min-height: 100vh; }
-.top { flex: 1 0 auto; }
+body { display: flex; min-height: 100vh; }
+.top { flex: 1; }
 .in { width: 100%; }
-#below { padding-block: clamp(28px, 4vw, 52px); }
 .head { min-height: 112px; }
 .head h1:has(+ [hidden]) { grid-column: 1 / -1; }
 #choice .lead { margin-top: 14px; }
@@ -60,23 +59,39 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-heigh
 .model .soft:last-child { grid-column: 2 / -1; }
 .model.no { cursor: default; }
 
-#below h2 { font-size: 28px; margin-bottom: 14px; }
 .rows { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
-.rows li { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: center; border-top: 1px solid var(--line); padding: 8px 0; }
+.rows li { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; border-top: 1px solid var(--line); padding: 6px 0; }
 .rows li > :first-child { margin-right: auto; overflow-wrap: anywhere; text-align: left; }
-.rows .name { font-size: 18px; text-decoration: none; }
-.rows .name:hover { text-decoration: underline; }
-#folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 30px 22px; margin-top: 30px; }
-  .folder { position: relative; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 14px; min-height: 140px; padding: 18px; text-align: left; background: var(--paper); color: var(--text); border: 2px solid var(--edge); border-radius: 0 8px 8px 8px; box-shadow: 6px 6px 0 var(--under); }
-  .folder::before { content: ''; position: absolute; left: -2px; bottom: 100%; width: 44%; height: 14px; background: var(--paper); border: 2px solid var(--edge); border-bottom: 0; border-radius: 8px 8px 0 0; }
-  .folder:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--under); }
-  .folder b { font: 600 19px/1.3 var(--serif); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  .folder span { font-weight: 400; font-size: 14px; color: var(--soft); }
-  .sheet { padding: 22px; margin-top: 14px; }
-  .sheet h3 { font-family: var(--serif); margin-bottom: 14px; overflow-wrap: anywhere; }
-  .sheet .what span { display: block; font-size: 14px; color: var(--soft); }
-  .sheet audio { flex-basis: 100%; }
-#shelf:not([hidden]) + #kept { margin-top: 30px; }
+
+/* The books, down the left side: a folder each, closed until wanted */
+#side { order: -1; flex: none; width: 280px; height: 100vh; position: sticky; top: 0; overflow-y: auto; padding: 18px 14px; border-right: 2px solid var(--black); font-size: 15px; }
+#side h2 { font-size: 22px; margin: 0 2px 14px; }
+#folders { display: grid; gap: 10px; padding-right: 4px; }
+#folders details { background: var(--paper); color: var(--text); border: 2px solid var(--edge); border-radius: 6px; box-shadow: 4px 4px 0 var(--under); }
+#folders summary { display: flex; align-items: center; gap: 8px; padding: 10px; list-style: none; }
+#folders summary::-webkit-details-marker { display: none; }
+#folders summary::before { content: '›'; flex: none; width: 8px; color: var(--red); font-weight: 700; transition: transform .12s; }
+#folders [open] > summary::before { transform: rotate(90deg); }
+#folders summary b { flex: 1; font: 600 16px/1.3 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#folders summary span { flex: none; font-size: 13px; color: var(--soft); }
+#folders ul { list-style: none; margin: 0; padding: 4px; border-top: 1px solid var(--line); }
+#folders li { display: flex; align-items: center; gap: 4px; border-radius: 4px; }
+#folders li:hover, #folders li:focus-within, #folders li.with { background: var(--lit); }
+#folders button { min-height: 34px; border: 0; padding: 0 6px; font-size: 14px; }
+#folders button.item { flex: 1; justify-content: flex-start; gap: 9px; text-align: left; font-weight: 400; }
+#folders svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#folders svg circle { fill: var(--red); stroke: none; }
+#folders small { flex: none; min-width: 26px; padding: 0 4px; border: 1px solid currentColor; border-radius: 3px; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
+#folders .get { width: 28px; padding: 0; }
+#folders .gap { width: 28px; flex: none; }
+#folders audio { width: 100%; height: 36px; margin: 2px 0 6px; }
+#kept { margin: 18px 2px 0; }
+@media (max-width: 999px) {
+  body { flex-direction: column; }
+  .top { flex: 1 0 auto; }
+  #side { order: 0; width: auto; height: auto; position: static; padding: 24px max(5vw, 16px) 32px; border-right: 0; border-top: 2px solid var(--black); }
+  #folders button, #folders summary { min-height: 44px; }
+}
 @media (max-width: 860px) { .head { min-height: 0; } }
 @media (max-width: 640px) {
   #drop .l, #or { display: none; }
@@ -167,15 +182,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-heigh
 </main>
 </div></div>
 
-<div class="band" id="below" hidden><div class="in">
+<aside id="side" class="yellow" aria-label="Your books" hidden>
   <section id="shelf" aria-labelledby="h-shelf"><h2 id="h-shelf">Your books</h2>
-    <div id="folders"></div>
-    <div id="inside" hidden><p><button type="button" class="link" id="all">All books</button></p>
-      <div class="sheet card raised"><h3 id="folder-name"></h3><ul class="rows" id="files"></ul></div></div></section>
+    <div id="folders"></div></section>
   <details id="kept"><summary id="kept-size"></summary>
     <p class="soft">On this computer only. Your browser may clear it, so download what you want to keep.</p>
     <ul class="rows" id="keeps" style="margin-top:10px"></ul></details>
-</div></div>
+</aside>
 
 <script type="module">
 const $ = id => document.getElementById(id), form = $('form');
@@ -323,9 +336,13 @@ function show() {
   $('log-box').hidden = !job?.log.length || !(now === 'working' || now === 'ended' || now === 'done');
 
   if (state) drawBooks();
-  $('shelf').hidden = !state?.files.length || !(now === 'empty' || ((asking || now === 'done') && !$('inside').hidden));
+  // Nothing is left behind halfway: in a browser, leaving the page would end the work.
+  const busy = now === 'working' || now === 'opening';
+  for (const each of $('folders').querySelectorAll('[data-opens]')) each.disabled = busy;
+  for (const each of $('folders').querySelectorAll('[data-reads]')) each.disabled = busy && inBrowser();
+  $('shelf').hidden = !state?.files.length;
   $('kept').hidden = now === 'working' || now === 'opening' || !state?.kept?.length;
-  $('below').hidden = $('shelf').hidden && $('kept').hidden;
+  $('side').hidden = $('shelf').hidden && $('kept').hidden;
 
   // A new step starts at the top, also for a keyboard or a screen reader whose button is gone.
   if (shown && shown !== now) {
@@ -365,7 +382,8 @@ function drawModels() {
 
 // --- the books, one folder each ------------------------------------------------------------------------
 
-let looking = '';  // The folder that is open.
+const opened = new Set();  // The folders that are unfolded.
+let current = '';  // The folder of the book in hand.
 const AUDIO = /\.(m4b|mp3|flac|wav)$/i;
 function kindOf(file) {
   const rest = file.name.slice(file.folder.length).replace(/(\.reader\.json|\.[^.]+)$/, ''), sample = /-sample$/.test(rest);
@@ -381,40 +399,81 @@ function folders() {
 }
 
 function drawBooks() {
-  const all = folders(), mine = step() === 'empty' ? looking : state.files.find(f => f.name === book?.book)?.folder;
-  const inside = all.get(mine);
-  $('folders').hidden = Boolean(inside);
-  $('inside').hidden = !inside;
-  $('all').parentNode.hidden = step() !== 'empty';
-  $('h-shelf').textContent = step() === 'empty' ? 'Your books' : 'This book’s folder';
-  $('folders').replaceChildren(...[...all].map(([name, files]) => {
-    const made = [...new Set(files.map(kindOf))].filter(k => ['Translation', 'Audiobook'].includes(k));
-    const card = button('', () => { looking = name; show(); }, 'folder');
-    card.append(el('b', { textContent: name }),
-      el('span', { textContent: [`${files.length} file${files.length === 1 ? '' : 's'}`, ...made.map(k => k.toLowerCase())].join(', ') }));
-    return card;
-  }));
-  const drawing = JSON.stringify([mine, inside]);
-  if ($('files').dataset.drawn === drawing) return;  // Leave a playing file alone.
-  $('files').dataset.drawn = drawing;
-  $('folder-name').textContent = mine ?? '';
-  const order = ['Book', 'Translation', 'Audiobook', 'To read', 'Sample translation', 'Sample, to hear', 'Sample, to read'];
-  $('files').replaceChildren(...(inside ?? []).toSorted((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))).map(fileRow));
+  const all = folders(), mine = state.files.find(f => f.name === book?.book)?.folder ?? '';
+  if (mine !== current) { current = mine; if (mine) opened.add(mine); }  // Unfolded once; it can be closed again.
+  const before = new Map([...$('folders').children].map(each => [each.dataset.name, each]));
+  const drawn = [...all].map(([name, files]) => {
+    const drawing = JSON.stringify(files);
+    let folder = before.get(name);
+    if (folder?.dataset.drawn !== drawing) {  // Else leave it: a file may be playing.
+      folder = folderRow(name, files);
+      folder.dataset.drawn = drawing;
+    }
+    folder.open = opened.has(name);
+    return folder;
+  });
+  if (drawn.length !== before.size || drawn.some((each, i) => each !== $('folders').children[i])) $('folders').replaceChildren(...drawn);
 }
 
-function fileRow(file) {
-  const kind = kindOf(file), reads = file.name.endsWith('.reader.json'), sound = AUDIO.test(file.name);
-  const row = el('li', {}, el('span', { className: 'what' }, el('b', { textContent: kind }),
-    el('span', { textContent: reads ? 'Opens in the reader' : `${file.name}, ${size(file.size)}` })));
-  if (reads) row.append(readButton(file.name));
-  else {
-    if (sound) row.append(button('Play', async e => {
-      e.target.hidden = true;
-      row.append(el('audio', { controls: true, autoplay: true, src: await engine.address(file.name) }));
-    }, 'link'));
-    else if (state.formats.some(f => file.name.toLowerCase().endsWith(f))) row.append(button('Open', () => open(file.name), 'link'));
-    row.append(button('Download', async () => el('a', { download: file.name, href: await engine.address(file.name) }).click(), 'link'));
+function folderRow(name, files) {
+  const order = ['Book', 'Translation', 'Audiobook', 'To read', 'Sample translation', 'Sample, to hear', 'Sample, to read'];
+  const folder = el('details', {},
+    el('summary', { title: name }, el('b', { textContent: name }), el('span', { textContent: files.length })),
+    el('ul', {}, ...files.toSorted((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))).map(fileRow)));
+  folder.dataset.name = name;
+  folder.ontoggle = () => folder.open ? opened.add(name) : opened.delete(name);
+  return folder;
+}
+
+// A small picture for each kind; a red dot marks a sample.
+const PICTURES = {
+  Book: 'M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM4 19a2 2 0 0 1 2-2h13',
+  Translation: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7',
+  Audiobook: 'M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z',
+  'To read': 'M12 6C10 4.5 7 4 3 5v14c4-1 7-.5 9 1 2-1.5 5-2 9-1V5c-4-1-7-.5-9 1zM12 6v14',
+};
+const NAMES = { 'Sample translation': ['Sample translation', 'Translation'], 'Sample, to hear': ['Sample audio', 'Audiobook'], 'Sample, to read': ['Sample to read', 'To read'] };
+function picture(of, sample) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  path.setAttribute('d', PICTURES[of]); svg.append(path);
+  if (sample) {
+    const dot = document.createElementNS(ns, 'circle');
+    for (const [key, value] of [['cx', 20], ['cy', 4], ['r', 3.6]]) dot.setAttribute(key, value);
+    svg.append(dot);
   }
+  return svg;
+}
+const languages = new Intl.DisplayNames(['en'], { type: 'language' });
+const together = name => name.replace(/(\.reader\.json|\.[^.]+)$/, '');  // Text and sound of one thing share this.
+
+// One line for each file: press it to open, read or hear it.
+function fileRow(file) {
+  const kind = kindOf(file), [label, of] = NAMES[kind] ?? [kind, kind];
+  const reads = file.name.endsWith('.reader.json'), sound = AUDIO.test(file.name);
+  const save = async () => el('a', { download: file.name, href: await engine.address(file.name) }).click();
+  const opens = !reads && !sound && state.formats.some(f => file.name.toLowerCase().endsWith(f));
+  // Where there are both text and sound, any of them opens the two together, in the reader.
+  const pair = of !== 'Book' && state.files.find(f => f.sound && together(f.name) === together(file.name));
+  const item = button('', async () => {
+    if (pair || reads) location.href = engine.reader((pair || file).name);
+    else if (opens) open(file.name);
+    else if (!sound) save();
+    else if (!row.querySelector('audio')) row.after(el('li', {}, el('audio', { controls: true, autoplay: true, src: await engine.address(file.name) })));
+  }, 'item');
+  item.append(picture(of, label !== of), label);
+  item.title = `${pair ? 'Read and hear it together' : reads ? 'Opens in the reader' : file.name}, ${size(file.size)}`;
+  if (pair || reads) item.dataset.reads = '';
+  else if (opens) item.dataset.opens = '';
+  // The language: in the name of what was translated; what is read aloud or read is English otherwise.
+  const code = together(file.name).slice(file.folder.length).replace(/-sample$/, '').slice(1) || (of === 'Book' ? '' : 'en');
+  const row = el('li', {}, item);
+  if (code) row.append(el('small', { textContent: code.toUpperCase(), title: languages.of(code) }));
+  row.append(reads ? el('span', { className: 'gap' }) : Object.assign(button('↓', save, 'get'), { title: 'Download', ariaLabel: `Download ${file.name}` }));
+  row.dataset.with = together(file.name);
+  const mark = on => { for (const each of row.parentNode.children) each.classList.toggle('with', on && each.dataset.with === row.dataset.with); };
+  row.onpointerenter = row.onfocusin = () => mark(true);
+  row.onpointerleave = row.onfocusout = () => mark(false);
   return row;
 }
 const readButton = (file, text = 'Read', style = 'link') => button(text, () => { location.href = engine.reader(file); }, style);
@@ -573,8 +632,7 @@ for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(
 form.onsubmit = e => { e.preventDefault(); if (!$('actions').hidden) start(true); };
 $('read').onclick = read;
 $('switch').onclick = () => choose(kind === 'translate' ? 'audiobook' : 'translate');
-$('other').onclick = () => { book = null; looking = ''; leave(); };
-$('all').onclick = () => { looking = ''; show(); };
+$('other').onclick = () => { book = null; leave(); };
 $('stop').onclick = async () => { try { job = await call('/api/stop', {}); follow(); } catch (error) { message(error.message); } };
 $('to').onchange = show;
 $('speed').oninput = e => { $('speed-value').textContent = Number(e.target.value).toFixed(2).replace(/0$/, ''); show(); };

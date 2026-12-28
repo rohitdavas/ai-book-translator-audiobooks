@@ -7,6 +7,8 @@
   theirs when the page next starts. What was made before is not made again.
 - After a translation sample, "Hear this sample" reads all of it aloud, and the reader follows
   the voice in both languages.
+- The books are in a panel at the side, with a picture for each kind of file and its language.
+  Text and sound of the same thing open together. Nothing half made is shown.
 - The models are now in `models/`; ones already downloaded are moved, not downloaded again.
 - **It works in the browser, with nothing to install.** The website has the app: add a book,
   translate it, make the audiobook, read it side by side. The models are downloaded into your

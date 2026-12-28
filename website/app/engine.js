@@ -237,6 +237,19 @@ function folderOf(name) {
   return code ? stem.slice(0, -code.length - 1) : stem;
 }
 
+// As kit/web.py lists them: no sample's audio whose text has since been written anew, and each
+// reader file with the audio it names.
+async function usable(files) {
+  const names = new Set(files.map(f => f.name)), sounds = new Map();
+  for (const { name } of files.filter(f => f.name.endsWith('.reader.json'))) {
+    let audio = '';
+    try { audio = JSON.parse(await (await store.file(name)).text()).audio; } catch { /* Damaged. */ }
+    sounds.set(name, names.has(audio) ? audio : '');
+  }
+  const stale = name => /-sample\.(m4b|mp3)$/.test(name) && (sounds.get(name.replace(/\.\w+$/, '.reader.json')) ?? name) !== name;
+  return files.filter(f => !stale(f.name)).map(f => ({ ...f, folder: folderOf(f.name), ...(sounds.has(f.name) && { sound: sounds.get(f.name) }) }));
+}
+
 // What each result was made from, so as not to make it twice.
 const MATTERS = { translate: ['to', 'model', 'names', 'title', 'author', 'format', 'sample'], audiobook: ['voice', 'speed', 'title', 'author', 'format', 'sample'] };
 const signature = async asked => JSON.stringify([asked.book, (await store.file(asked.book))?.size, ...MATTERS[asked.kind].map(k => String(asked[k] || '').trim())]);
@@ -393,7 +406,7 @@ async function state() {
   const files = await store.files(), kept = await voiceKept();
   return {
     books: files.filter(f => library.formats.some(e => f.name.toLowerCase().endsWith(e)) && !/-sample\.\w+$/.test(f.name)).map(f => f.name),
-    files: files.map(f => ({ ...f, folder: folderOf(f.name) })),
+    files: await usable(files),
     languages: library.languages, voices: library.voices, formats: library.formats,
     models: await models(), model: await translatorKept() >= library.translator.size ? library.translator.name : '',
     voice: { size: voiceKind.size, page: library.voice, here: Boolean(kept), kept: LOADS, program: PROGRAMS, program_from: 'this site',
