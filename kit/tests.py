@@ -744,6 +744,19 @@ reader.save(web.BOOKS / "Tale" / "Tale-en-sample.reader.json", [], "Tale", None,
 shown = listed()
 ok("shelf: text and sound of a sample are known to go together",
    "Tale-en-sample.mp3" in shown and shown["Tale-en-sample.reader.json"].get("sound") == "Tale-en-sample.mp3", shown)
+def fails(name):
+    try:
+        web.details(name)
+    except ebook.EbookError:
+        return True
+    return False
+
+
+send("Broken.epub", b"not a zip")
+ok("upload: a file that cannot be read is not kept", fails("Broken.epub") and not (web.BOOKS / "Broken").exists())
+(web.BOOKS / "Own").mkdir()
+(web.BOOKS / "Own" / "Own.epub").write_bytes(b"not a zip")
+ok("upload: a file the user put there is left alone", fails("Own.epub") and (web.BOOKS / "Own" / "Own.epub").exists())
 web.BOOKS = was
 
 # the links of the website's pages, on the kit's own server

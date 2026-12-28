@@ -113,6 +113,7 @@ def save_upload(name: str, source, length: int) -> str:
             target.parent.mkdir(exist_ok=True)
             os.replace(temporary, target)
             target.chmod(0o644)
+            added.add(candidate)
         return candidate
     finally:
         Path(temporary).unlink(missing_ok=True)
@@ -123,9 +124,21 @@ def _details(path: Path, _changed: float) -> dict:
     return steps.details(path)
 
 
+added: set[str] = set()  # Copies the page has just put in the books folder, not read yet.
+
+
 def details(name: str) -> dict:
     path = in_books(name)
-    return _details(path, path.stat().st_mtime)
+    try:
+        return _details(path, path.stat().st_mtime)
+    except ebook.EbookError:
+        if name in added:  # A copy of no use is not kept among the books.
+            path.unlink()
+            if path.parent != BOOKS and not any(path.parent.iterdir()):
+                path.parent.rmdir()
+        raise
+    finally:
+        added.discard(name)
 
 
 # --- what was made already ----------------------------------------------------

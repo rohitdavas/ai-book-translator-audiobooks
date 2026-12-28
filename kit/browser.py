@@ -51,7 +51,7 @@ def library() -> dict:
 def safe_name(name: str) -> str:
     name = steps.safe_name(name)
     if Path(name).suffix.lower() not in READS:
-        raise ebook.EbookError(f"The kit on your own computer reads this kind of file, but this page cannot. It reads {' '.join(READS)}")
+        raise ebook.EbookError("This page cannot read this kind of file; the kit on your computer can. Here, use EPUB, Kindle, PDF, Word or text")
     return name
 
 

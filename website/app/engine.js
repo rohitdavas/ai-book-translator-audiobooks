@@ -158,6 +158,7 @@ function plain(error, what) {
 
 // --- the one job -------------------------------------------------------------------------------------
 
+let fresh = '';  // A book just added and not read yet: not kept if it cannot be.
 let job = null, stopping = false, awake = null, letGo = null, running = null, halt = null;
 const unfinished = await store.get('notes', 'unfinished');
 if (unfinished) job = { ...blank(unfinished), state: 'interrupted' };
@@ -432,11 +433,15 @@ export async function call(path, body) {
   switch (url.pathname) {
     case '/api/state': return state();
     case '/api/job': return job;
-    case '/api/book': await give(name); return python().call('details', name);
+    case '/api/book':
+      try { await give(name); return await python().call('details', name); }
+      catch (error) { if (name === fresh) await store.remove('files', name); throw error; }
+      finally { fresh = ''; }
     case '/api/upload': {
       const safe = await python().call('safe_name', name);
       let free = safe;
       for (let n = 2; await store.file(free) && !await same(await store.file(free), body); n++) free = safe.replace(/(\.[^.]+)$/, `-${n}$1`);
+      if (!await store.file(free)) fresh = free;
       await store.save(free, new Blob([await body.arrayBuffer()], { type: type(free) }));
       return { book: free };
     }

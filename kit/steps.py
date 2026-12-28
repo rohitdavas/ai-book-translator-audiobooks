@@ -130,7 +130,7 @@ def safe_name(name: str) -> str:
     while len(name.encode()) > 150:  # Room for what gets added; most systems stop at 255.
         name = Path(name).stem[:-1].rstrip() + Path(name).suffix
     if Path(name).suffix.lower() not in ebook.SUPPORTED:
-        raise ebook.EbookError(f"This kind of file cannot be read. These can: {' '.join(ebook.SUPPORTED)}")
+        raise ebook.EbookError("This kind of file cannot be read. Use EPUB, Kindle, PDF, Word or text")
     return name
 
 

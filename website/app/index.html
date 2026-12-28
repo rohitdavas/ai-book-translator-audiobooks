@@ -532,7 +532,11 @@ async function add(name, saved) {
     const found = await call('/api/book?name=' + encodeURIComponent(await saved()));
     if (mine !== loading) return;
     book = found;
-  } catch (error) { if (mine === loading) message(error.message); }
+  } catch (error) {
+    if (mine !== loading) return;
+    message(error.message);
+    try { state = await call('/api/state'); } catch { /* Said already. */ }  // It may not have been kept.
+  }
   if (mine !== loading) return;
   opening = ''; fill(); take(state);
 }

@@ -55,12 +55,18 @@ footer{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 .one .ribbon.solo{display:none}
 
 @media(max-width:640px){#drop>.l{display:none}#drop>.page{min-height:260px}}
-@media(max-width:720px){#app{gap:8px;padding-inline:12px}
-#app>header{flex-wrap:wrap;gap:8px 6px}#title{display:none}#mode{margin-left:auto}#chapter{flex:1 0 100%;order:1;max-width:none}
+@media(max-width:720px) and (orientation:portrait),(max-width:720px) and (min-height:501px){#app{gap:8px;padding-inline:12px}
+#app>header{flex-wrap:wrap;gap:8px 6px}#title{display:none}#mode{flex:1 1 60px}#mode[hidden]+#less{margin-left:auto}#chapter{flex:1 0 100%;order:1;max-width:none}
 #spread{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.one #spread{grid-template-rows:minmax(0,1fr)}
 :where(#app) .page,:where(#app) .page.r{background:var(--paper);padding:16px 18px;border-radius:5px}.page.l{border-bottom:1px solid var(--edge)}.one .page.l{border:0}
-.ribbon{display:none}.sound{display:contents}#speed{order:1}#where{order:1;margin:0 auto;white-space:normal;text-align:center;flex:1}footer>.row{order:1}#note{order:2}
+.ribbon{display:none}.sound{display:contents}#speed{order:1}#where{order:1;margin:0 auto;text-align:center;flex:1 0 auto}footer>.row{order:1}#note{order:2}
 #seek{flex-basis:90px}footer{gap:8px}button,select{padding:0 11px}#app>header>button{padding:0 9px}#mode{padding:0 6px}}
+@media(max-width:360px){#app{padding-inline:8px}button,select{padding:0 8px}#app>header{gap:6px 4px}#app>header>button{padding:0 6px}#clock{display:none}#where{font-size:13px}footer .arrow{padding:0 12px}}
+/* A short screen, such as a phone held sideways: the text gets the height. */
+@media(max-height:500px){#app{gap:6px;padding-block:6px max(6px,env(safe-area-inset-bottom));padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+button,select,.btn,#app .night{min-height:36px}#seek{min-height:36px}#spread{margin:0 0 4px;box-shadow:0 0 0 1px var(--edge)}:where(#app) .page{padding:10px 18px}.text h2{margin-bottom:.4em}.ribbon{display:none}
+#where{font-size:13px}}
+@media(max-height:500px) and (orientation:landscape){#title{min-width:0}.sound{display:flex;flex:1 1 0;flex-wrap:nowrap}#seek{flex:1 1 40px}#speed,#where,footer>.row{order:0}}
 @keyframes from-right{from{transform:translateX(40px);opacity:.2}}@keyframes from-left{from{transform:translateX(-40px);opacity:.2}}
 .next .text{animation:from-right .2s}.back .text{animation:from-left .2s}
 @media(prefers-reduced-motion:reduce){.next .text,.back .text{animation:none}}
@@ -103,7 +109,7 @@ footer{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 <script>
 {
 const $=s=>document.querySelector(s),app=$('#app'),spread=$('#spread'),pages=[...spread.querySelectorAll(':scope>.page')],texts=pages.map(p=>p.firstElementChild);
-const local=['127.0.0.1','localhost'].includes(location.hostname),calm=matchMedia('(prefers-reduced-motion:reduce)'),narrow=matchMedia('(max-width:720px)');
+const local=['127.0.0.1','localhost'].includes(location.hostname),calm=matchMedia('(prefers-reduced-motion:reduce)'),narrow=matchMedia('(max-width:720px) and (orientation:portrait),(max-width:720px) and (min-height:501px)');
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const audio=new Audio();audio.preload='metadata';
 let book=null,units=[],sections=[],timed=[],cuts=new Map(),mode='both',size=+store.get('reader-size')||(narrow.matches?18:20),here=0,range=[0,0],lit=-1,following=true,hasSound=false,wake=null,address='';
@@ -113,7 +119,8 @@ let book=null,units=[],sections=[],timed=[],cuts=new Map(),mode='both',size=+sto
 // headings with nothing under them join the chapter that follows.
 function take(data){
  if(data?.reader!==1||!Array.isArray(data.chapters))throw Error('This is not a reader file. Its name ends in .reader.json');
- if(!data.chapters.some(c=>c.blocks?.some(b=>b.s?.length)))throw Error('There is no text in this file');
+ if(!data.chapters.every(c=>Array.isArray(c?.blocks)&&c.blocks.every(b=>Array.isArray(b?.s)&&b.s.every(Array.isArray))))throw Error('This file is damaged or is not a reader file.');
+ if(!data.chapters.some(c=>c.blocks.some(b=>b.s.length)))throw Error('There is no text in this file');
  units=[];sections=[];let block=0,fresh=true;
  for(const c of data.chapters){
   if(fresh)sections.push({title:'',from:units.length});
@@ -126,7 +133,7 @@ function take(data){
  book=data;const both=units.some(u=>u.o.trim());
  mode=both?store.get('reader-mode')||'both':'t';$('#mode').hidden=!both;$('#mode').value=mode;
  const some=units.slice(0,400).map(u=>u.o).join('');book.japanese=/[\u3040-\u30ff]/.test(some);
- $('#title').textContent=[data.title,data.author].filter(Boolean).join(', ');document.title=data.title||'Reader';
+ const name=[data.title,data.author].map(x=>typeof x=='string'?x:'');$('#title').textContent=name.filter(Boolean).join(', ');document.title=name[0]||'Reader';
  $('#chapter').replaceChildren(...sections.map((s,i)=>new Option(s.title||`Part ${i+1}`,i)));$('#chapter').hidden=sections.length<2;
  $('#open').hidden=true;app.hidden=false;note('');sound('');lit=-1;following=true;cuts.clear();
  here=Math.min(+store.get(place())||0,units.length-1);show(here);
