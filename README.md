@@ -2,6 +2,8 @@
 
 [![tests](https://github.com/rohitdavas/ai-book-translator-audiobooks/actions/workflows/tests.yml/badge.svg)](https://github.com/rohitdavas/ai-book-translator-audiobooks/actions/workflows/tests.yml)
 
+<p align="center"><img src="website/icon.svg" width="220" alt="A book in another language turning into an English book, then into sound"></p>
+
 **Read and listen to books that were never translated.** Give it an ebook in any of 102
 languages: it comes back in English, and then as an audiobook. It runs in your browser or
 with the kit on your own computer, using open models: no account, no fee per book, and your
