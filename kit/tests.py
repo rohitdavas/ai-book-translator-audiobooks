@@ -534,7 +534,7 @@ ok("page: the original is still beside the sentence that is read", second[0] == 
 # a book already in English is read as it is, with no translation
 made = ask("read_as_is", {"book": "b.txt", "title": "Cats"})
 read = reader.load(browser.BOOKS / made.get("read", "nothing"))
-ok("page: an English book opens in the reader without translating", made.get("read") == "b.reader.json" and read and
+ok("page: an English book opens in the reader without translating", made.get("read") == "b-en.reader.json" and read and
    read["title"] == "Cats" and read["audio"] is None and
    all(not s[0] and len(s) == 2 for c in read["chapters"] for b in c["blocks"] for s in b["s"]), made)
 (browser.BOOKS / "c.txt").write_text("To jest dom, w którym nie ma nikogo, i tak się to skończyło. " * 40, encoding="utf-8")
@@ -557,8 +557,8 @@ part = {"sizes": [len(f) for f in frames[1]], "silence": False, "starts": [[0.0]
 made = ask("finish_sound", "aac", [0x13, 0x08], 1024, 24000, 33, [part])
 read = reader.load(browser.BOOKS / made.get("read", "nothing"))
 said = [s for c in read["chapters"] for b in c["blocks"] for s in b["s"]] if read else []
-ok("sample: an audiobook opens in the reader, with its sound and no unread text", made.get("read") == "b-sample.reader.json"
-   and read["audio"] == "b-sample.m4b" and said and all(len(s) == 3 for s in said), (made, read))
+ok("sample: an audiobook opens in the reader, with its sound and no unread text", made.get("read") == "b-en-sample.reader.json"
+   and read["audio"] == "b-en-sample.m4b" and said and all(len(s) == 3 for s in said), (made, read))
 
 # a translation sample goes on to the voice
 ask("plan_translation", {"book": "a.md", "title": "The Book", "sample": True})
@@ -759,6 +759,35 @@ ok("upload: a file that cannot be read is not kept", fails("Broken.epub") and no
 ok("upload: a file the user put there is left alone", fails("Own.epub") and (web.BOOKS / "Own" / "Own.epub").exists())
 web.BOOKS = was
 
+# two books somebody already has, matched sentence by sentence
+import random
+from kit import steps
+
+rand = random.Random(7)
+# Each paragraph carries its number in both languages, to see what was put beside what.
+sizes = [rand.randint(3, 40) for _ in range(400)]
+own = [f"Akapit {n}. " + "słowo " * size + "." for n, size in enumerate(sizes)]
+other = [f"Paragraph {n}. " + "the word of " * max(1, int(size * rand.uniform(0.35, 0.55))) + "." for n, size in enumerate(sizes)]
+other[100:102] = [" ".join(other[100:102])]  # two paragraphs made one
+del other[200]  # one left out
+(D / "pair-own.md").write_text("# Rozdział\n\n" + "\n\n".join(own), encoding="utf-8")
+(D / "pair-en.md").write_text("A note from the translator, which the original does not have. " * 3
+                              + "\n\n# Chapter\n\n" + "\n\n".join(other), encoding="utf-8")
+made = reader.load(steps.read_pair(D / "pair-own.md", D / "pair-en.md"))
+beside = [(re.findall(r"Akapit (\d+)\.", "".join(s[0] for s in b["s"])), re.findall(r"Paragraph (\d+)\.", "".join(s[1] for s in b["s"])))
+          for c in made["chapters"] for b in c["blocks"]]
+right = sum(len(set(there) & set(here)) for here, there in beside)
+ok("pair: paragraphs of two books stand beside their own", right >= 390, right)
+ok("pair: nothing of either book is lost",
+   sum(len(a) for a, _ in beside) == 400 and sum(len(b) for _, b in beside) == 399, (sum(len(a) for a, _ in beside), sum(len(b) for _, b in beside)))
+swapped = reader.load(steps.read_pair(D / "pair-en.md", D / "pair-own.md"))
+ok("pair: the English one is the translation, in either order", swapped == made and swapped["to"] == "en")
+try:
+    steps.read_pair(D / "pair-en.md", D / "pair-en.md")
+    ok("pair: the same book twice is refused", False)
+except ebook.EbookError:
+    ok("pair: the same book twice is refused", True)
+
 # the links of the website's pages, on the kit's own server
 import http.client, threading
 from kit import web
@@ -859,12 +888,12 @@ with web.Server(("127.0.0.1", 0), web.Handler) as server:
 # the reader: turning the page while it reads takes the voice there (needs Node, as kit.same does)
 if node := shutil.which("node"):
     page = (ROOT / "website" / "reader" / "index.html").read_text(encoding="utf-8")
-    wanted = ("function turn(", "function voiceHere(", "const seen=", "function playFrom(", "$('#chapter').onchange=")
+    wanted = ("const synced=", "function seek(", "function turn(", "function voiceHere(", "const seen=", "function playFrom(", "$('#chapter').onchange=")
     lines = "\n".join(line for line in page.splitlines() if line.startswith(wanted))
     # Three pages of ten sentences, a second each; nobody reads the last page.
     stubs = """
 const units=Array.from({length:30},(_,i)=>({at:i<20?i:null})),timed=[...Array(20).keys()],sections=[{from:0},{from:10},{from:20}];
-let range=[0,10],following=true;const audio={paused:false,currentTime:3},boxes={},$=s=>boxes[s]??={},note=()=>{},start=()=>{};
+const parts=[{}],off=[0],part=0,own=false,matched=false;let resume=0,range=[0,10],following=true;const audio={paused:false,currentTime:3},boxes={},$=s=>boxes[s]??={},note=()=>{},start=()=>{};
 const show=u=>{const a=Math.floor(u/10)*10;range=[a,a+10]},out=[],see=()=>out.push([audio.currentTime,following]);
 """
     steps = """
@@ -880,6 +909,53 @@ console.log(JSON.stringify(out))
     for n, name in enumerate(("next page", "page back", "onto a page nobody reads", "while paused",
                               "choosing a chapter", "a chapter nobody reads")):
         ok(f"reader: the voice follows, {name}", isinstance(got, list) and got[n] == want[n], got)
+
+# the audiobook's name says which language is read
+from kit.languages import LANGUAGES
+from kit.steps import sound_name
+
+ok("names: the audiobook's says it is English",
+   [sound_name(Path(n), s) for n, s in (("Tale.epub", False), ("Tale-en.epub", False), ("Tale.epub", True),
+                                        ("Tale-en-sample.md", False), ("Tale-en-sample.md", True))]
+   == ["Tale-en", "Tale-en", "Tale-en-sample", "Tale-en-sample", "Tale-en-sample"])
+
+# the reader: an audiobook made elsewhere is matched to the text by its pauses
+if node := shutil.which("node"):
+    page = (ROOT / "website" / "reader" / "index.html").read_text(encoding="utf-8")
+    code = page[page.index("// <match>"):page.index("function languageOf(")] + page[page.index("function languageOf("):].split("\n}\n")[0] + "\n}\n"
+    steps = """
+let seed=7;const rand=()=>(seed=seed*16807%2147483647)/2147483647;
+const sizes=[],fresh=[],truth=[],pauses=[];let t=0.4;
+for(let i=0;i<300;i++){sizes.push(20+Math.floor(rand()*150));fresh.push(i%4==0);
+ const gap=fresh[i]?0.9:0.4;pauses.push([t,i?gap:0.4,i?gap:1]);truth.push(t);
+ const long=sizes[i]*0.065*(0.85+rand()*0.3);
+ if(sizes[i]>60)pauses.push([t+long/2+0.2,0.2,0.2]);
+ t+=long+(sizes[i]>60?0.2:0)+((i+1)%4?0.4:0.9);}
+const worst=(got,from,to)=>Math.max(...got.slice(from,to).map((x,i)=>x==null?999:Math.abs(x-truth[from+i])));
+const whole=match(sizes,fresh,pauses,t,[]);
+// only the first third of the audio
+const cut=pauses.findIndex(p=>p[0]>=truth[100]),part=match(sizes,fresh,pauses.slice(0,cut),truth[100],[]);
+// a wrong guess put right by the listener
+const j=pauses.findIndex(p=>p[0]==truth[150]),fixed=match(sizes,fresh,pauses,t,[[150,j]]);
+const sound=hiss=>new Float32Array(8000*6).map((_,i)=>{const s=i/8000;return (s<1||s>3&&s<3.5?0:Math.sin(i))+hiss*Math.sin(i*7.1)});
+const pcm=sound(0),none=match([10,30,60],[1,0,0],[[0,0,1]],100,[]);
+console.log(JSON.stringify([worst(whole,0,300),worst(part,0,95),part.slice(110).every(x=>x==null),fixed[150]==truth[150],pausesOf(pcm,8000).pauses.map(p=>p[0]),
+ ['book-pl.m4b','book-en-sample.mp3','Book-fr 03.mp3','book-zh-Hant.m4b','the-end.mp3','book.m4b'].map(languageOf),
+ paceOf('\u79c1\u306f\u5148\u751f')[0]>paceOf('Teacher')[0],pausesOf(sound(.15),8000).pauses.map(p=>p[0]),none]))
+"""
+    run = subprocess.run([node, "-e", code + steps], capture_output=True, text=True, encoding="utf-8")
+    got = json.loads(run.stdout) if run.returncode == 0 else run.stderr[-300:]
+    fine = isinstance(got, list)
+    ok("match: every sentence found near where it is read", fine and got[0] < 1, got)
+    ok("match: audio of only the start of the book", fine and got[1] < 2 and got[2], got)
+    ok("match: a place the listener gave is kept", fine and got[3], got)
+    ok("match: pauses are found in the sound", fine and got[4] == [1, 3.5], got)
+    ok("match: and under a hiss", fine and got[7] == [1, 3.5], got)
+    ok("match: with no pauses, time goes by length", fine and got[8] == [0, 10, 40], got)
+    ok("match: the language is read from the file's name", fine and got[5] == ["pl", "en", "fr", "zh-Hant", "", ""], got)
+    ok("match: Japanese is expected to take longer for each sign", fine and got[6], got)
+    listed_codes = re.search(r"const CODES=new Set\('([^']+)'", page)[1].split()
+    ok("match: the reader knows every language's code", set(listed_codes) == set(LANGUAGES.values()))
 
 print(f"\n{len(failed)} failed" if failed else "\nall passed")
 sys.exit(bool(failed))

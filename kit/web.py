@@ -493,7 +493,10 @@ class Handler(BaseHTTPRequestHandler):
         asked = json.loads(self.rfile.read(length) or b"{}")
         if url.path == "/api/read":
             title, author = (" ".join(str(asked.get(k) or "").split()) for k in ("title", "author"))
-            return self._json({"read": steps.read_as_is(in_books(str(asked.get("book", ""))), title, author).name})
+            book = in_books(str(asked.get("book", "")))
+            if other := str(asked.get("other") or ""):
+                return self._json({"read": steps.read_pair(book, in_books(other)).name})
+            return self._json({"read": steps.read_as_is(book, title, author).name})
         if url.path == "/api/start":
             start(asked)
         elif url.path == "/api/stop" and job:

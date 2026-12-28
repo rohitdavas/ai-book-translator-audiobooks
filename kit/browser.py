@@ -61,6 +61,8 @@ def details(name: str) -> dict:
 
 def read_as_is(asked: dict) -> dict:
     title, author = (asked.get("title") or "").strip(), (asked.get("author") or "").strip()
+    if asked.get("other"):
+        return {"read": steps.read_pair(BOOKS / asked["book"], BOOKS / asked["other"]).name}
     return {"read": steps.read_as_is(BOOKS / asked["book"], title, author).name}
 
 

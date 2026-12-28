@@ -29,7 +29,7 @@ button,select,.btn{padding:0 14px}
 #app{height:100%;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:10px max(3vw,12px) max(12px,env(safe-area-inset-bottom));gap:12px;max-width:1500px;margin:auto}
 #app>header{display:flex;gap:10px;align-items:center}
 #title{font-weight:700;margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px}
-#chapter{max-width:min(34vw,320px)}
+#chapter{max-width:min(34vw,320px)}#part{max-width:min(40vw,200px)}
 #spread{display:grid;grid-template-columns:1fr 1fr;position:relative;perspective:2400px;touch-action:pan-y;margin:0 12px 14px 0;border-radius:5px;background:var(--paper);box-shadow:0 0 0 1px var(--edge),5px 5px 0 var(--paper),5px 5px 0 1px var(--edge),10px 10px 0 var(--paper),10px 10px 0 1px var(--edge),22px 22px 0 var(--under)}
 :where(#app) .page{background:linear-gradient(90deg,var(--paper) 80%,var(--shade));color:var(--text);padding:clamp(18px,3.2vw,48px);overflow:hidden;height:100%;border-radius:5px 0 0 5px}
 :where(#app) .page.r{background:linear-gradient(270deg,var(--paper) 80%,var(--shade));border-radius:0 5px 5px 0}
@@ -59,7 +59,7 @@ footer{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 #app>header{flex-wrap:wrap;gap:8px 6px}#title{display:none}#mode{flex:1 1 60px}#mode[hidden]+#less{margin-left:auto}#chapter{flex:1 0 100%;order:1;max-width:none}
 #spread{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.one #spread{grid-template-rows:minmax(0,1fr)}
 :where(#app) .page,:where(#app) .page.r{background:var(--paper);padding:16px 18px;border-radius:5px}.page.l{border-bottom:1px solid var(--edge)}.one .page.l{border:0}
-.ribbon{display:none}.sound{display:contents}#speed{order:1}#where{order:1;margin:0 auto;text-align:center;flex:1 0 auto}footer>.row{order:1}#note{order:2}
+.ribbon{display:none}.sound{display:contents}#speed,#part,#fix,#lights,#side{order:1}#part{max-width:110px}#where{order:1;margin:0 auto;text-align:center;flex:1 0 auto}footer>.row{order:1}#note{order:2}
 #seek{flex-basis:90px}footer{gap:8px}button,select{padding:0 11px}#app>header>button{padding:0 9px}#mode{padding:0 6px}}
 @media(max-width:360px){#app{padding-inline:8px}button,select{padding:0 8px}#app>header{gap:6px 4px}#app>header>button{padding:0 6px}#clock{display:none}#where{font-size:13px}footer .arrow{padding:0 12px}}
 /* A short screen, such as a phone held sideways: the text gets the height. */
@@ -100,8 +100,10 @@ button,select,.btn,#app .night{min-height:36px}#seek{min-height:36px}#spread{mar
 <footer>
 <div class="sound" id="sound"><button type="button" class="red" id="play">Read it to me</button><input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="Place in the audiobook"><span id="clock"></span>
 <select id="speed" aria-label="Speed"><option>0.8</option><option selected value="1">1×</option><option>1.15</option><option>1.3</option><option>1.5</option><option>1.75</option><option>2</option></select>
+<select id="part" aria-label="Audio file" hidden></select>
+<select id="side" aria-label="Language the audio reads" hidden><option value="t">Audio: translation</option><option value="o">Audio: original</option></select><button type="button" id="lights" hidden></button><button type="button" id="fix" hidden>Fix</button>
 <button type="button" id="follow" hidden>Back to the voice</button></div>
-<label class="btn" id="add" style="position:relative">Add the sound<input type="file" id="addfile" accept="audio/*,.m4b,.m4a,.mp3" style="position:absolute;inset:0;opacity:0;width:100%"></label>
+<label class="btn" id="add" style="position:relative">Add the sound<input type="file" id="addfile" multiple accept="audio/*,.m4b,.m4a,.mp3" style="position:absolute;inset:0;opacity:0;width:100%"></label>
 <span id="where"></span><div class="row" style="flex-wrap:nowrap"><button type="button" class="arrow" id="prev" aria-label="Previous page">‹</button><button type="button" class="arrow" id="next" aria-label="Next page">›</button></div>
 <p id="note" role="status" hidden></p>
 </footer></div>
@@ -112,7 +114,11 @@ const $=s=>document.querySelector(s),app=$('#app'),spread=$('#spread'),pages=[..
 const local=['127.0.0.1','localhost'].includes(location.hostname),calm=matchMedia('(prefers-reduced-motion:reduce)'),narrow=matchMedia('(max-width:720px) and (orientation:portrait),(max-width:720px) and (min-height:501px)');
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const audio=new Audio();audio.preload='metadata';
-let book=null,units=[],sections=[],timed=[],cuts=new Map(),mode='both',size=+store.get('reader-size')||(narrow.matches?18:20),here=0,range=[0,0],lit=-1,following=true,hasSound=false,wake=null,address='';
+let book=null,units=[],sections=[],timed=[],cuts=new Map(),mode='both',size=+store.get('reader-size')||(narrow.matches?18:20),here=0,range=[0,0],lit=-1,following=true,hasSound=false,wake=null,parts=[],part=0,resume=0;
+// own: an audiobook made elsewhere. Its files lie end to end, each starting at off[k] seconds,
+// and its sentence times are matched here. Else the times are those made with the book.
+let off=[0],own=false,matched=false,heard=null,anchors=[],fixing=false,job=0,lights=store.get('reader-lights')!='off',side='t';
+const synced=()=>timed.length>0&&(!own||matched&&lights);
 
 // --- the book ---------------------------------------------------------------
 // A unit is one sentence: {o, t, at, kind, block, section}. A section is a chapter;
@@ -125,7 +131,7 @@ function take(data){
  for(const c of data.chapters){
   if(fresh)sections.push({title:'',from:units.length});
   const now=sections.at(-1);now.title=[now.title,c.title].filter(Boolean).join(' · ');
-  for(const b of c.blocks){block++;for(const [o,t,at] of b.s)units.push({o:String(o??''),t:String(t??''),at:typeof at=='number'?at:null,kind:String(b.k),block,section:sections.length-1})}
+  for(const b of c.blocks){block++;for(const [o,t,at] of b.s)units.push({o:String(o??''),t:String(t??''),at:typeof at=='number'?at:null,made:typeof at=='number'?at:null,kind:String(b.k),block,section:sections.length-1})}
   fresh=c.blocks.some(b=>b.k!='heading');
  }
  sections=sections.filter((s,i)=>s.from<(sections[i+1]?.from??units.length));sections.forEach((s,i)=>{s.to=sections[i+1]?.from??units.length;for(let u=s.from;u<s.to;u++)units[u].section=i});
@@ -135,7 +141,7 @@ function take(data){
  const some=units.slice(0,400).map(u=>u.o).join('');book.japanese=/[\u3040-\u30ff]/.test(some);
  const name=[data.title,data.author].map(x=>typeof x=='string'?x:'');$('#title').textContent=name.filter(Boolean).join(', ');document.title=name[0]||'Reader';
  $('#chapter').replaceChildren(...sections.map((s,i)=>new Option(s.title||`Part ${i+1}`,i)));$('#chapter').hidden=sections.length<2;
- $('#open').hidden=true;app.hidden=false;note('');sound('');lit=-1;following=true;cuts.clear();
+ $('#open').hidden=true;app.hidden=false;sound([]);lit=-1;following=true;cuts.clear();
  here=Math.min(+store.get(place())||0,units.length-1);show(here);
 }
 const place=()=>`reader:${book.title}|${units.length}`;
@@ -192,8 +198,68 @@ function flip(old,way){
 }
 function turn(way){const r=range;if(way>0?r[1]>=units.length:r[0]==0)return;show(way>0?r[1]:r[0]-1,way);voiceHere()}
 // While it reads, the voice goes where the reader turns. A page nobody reads aloud leaves it where it was.
-function voiceHere(){if(audio.paused)return;const i=timed.find(seen);following=i!=null;if(following)playFrom(i);$('#follow').hidden=following}
+function voiceHere(){if(audio.paused||!synced())return;const i=timed.find(seen);following=i!=null;if(following)playFrom(i);$('#follow').hidden=following}
 const seen=i=>i>=range[0]&&i<range[1];
+
+// <match>
+// An audiobook made elsewhere says nothing about its sentences. Its pauses and the length of
+// each sentence tell roughly when each is read. A pause is [when speech starts again, how long it
+// was quiet, how much it counts as a break].
+function pausesOf(pcm,rate){
+ const F=rate/100|0,n=pcm.length/F|0,e=new Float32Array(n),pauses=[];
+ for(let i=0;i<n;i++){let s=0;for(let j=i*F;j<i*F+F;j++)s+=pcm[j]*pcm[j];e[i]=Math.sqrt(s/F)}
+ // Quiet is near silence, or near whatever hiss or music goes on under the voice.
+ const sorted=Float32Array.from(e).sort(),low=Math.max((sorted[n*.95|0]||0)*.03,(sorted[n*.05|0]||0)*1.5);let quiet=0;
+ for(let i=0;i<n;i++){if(e[i]<=low){quiet++;continue}
+  if(i==quiet)pauses.push([i/100,quiet/100,Math.max(1,quiet/100)]);else if(quiet>=12)pauses.push([i/100,quiet/100,quiet/100]);quiet=0}
+ return{pauses,tail:quiet/100};
+}
+// A sign of Chinese or Japanese is a syllable or a word, and takes longer than a letter.
+function paceOf(text){return(text.match(/[\u3040-\u30ff\u3400-\u9fff]/g)?.length||0)>text.length/4?[.17,.1,.3]:[.065,.045,.1]}
+// sizes: letters of each sentence. fresh: whether it starts a paragraph. anchors: [sentence, pause]
+// as the listener put them. Returns the second each sentence starts, null for what the audio lacks.
+// pace: seconds of speech for each letter, usual and the least and most believable.
+function match(sizes,fresh,pauses,dur,anchors,[usual,least,most]=paceOf('')){
+ const N=sizes.length,M=pauses.length,out=Array(N).fill(null);if(!N||!M)return out;
+ // Hardly any pauses to go by: share the time out by length alone.
+ if(M<N/2){let all=0,at=0;for(const s of sizes)all+=s;return sizes.map(s=>{const t=at/all*dur;at+=s;return t})}
+ let q=0;const said=pauses.map(x=>x[0]-(q+=x[1])),all=dur-q; // Seconds of speech before each pause.
+ const cum=[0];for(const s of sizes)cum.push(cum.at(-1)+s);
+ const points=[[0,0],...anchors].filter((x,k,a)=>a[k+1]?.[0]!==x[0]);
+ points.forEach(([first,at],k)=>{
+  const next=points[k+1],open=!next;let from=first,to=open?N:next[0],rate,ends=true;
+  const last=open?M-1:next[1],room=(open?all:said[last])-said[at];
+  if(to<=from)return;
+  rate=room/(cum[to]-cum[from]);
+  if(open){if(rate<least||rate>most){rate=usual;ends=false;while(to>from+1&&(cum[to-1]-cum[from])*rate>=room)to--}}
+  else if(rate<least*.66){rate=usual;while(from<to-1&&(cum[to]-cum[from])*rate>room)from++} // Audio that starts later in the book.
+  else usual=rate;
+  const rows=[new Map([[at,0]])];
+  for(let i=from+1;i<to;i++){
+   const exp=sizes[i-1]*rate,where=said[at]+(cum[i]-cum[from])*rate,prev=rows.at(-1),row=new Map();
+   let lo=at,hi=last;while(lo<last&&said[lo]<where-240)lo++;while(hi>lo&&said[hi]>where+240)hi--;
+   for(let j=lo;j<=hi;j++){let best=Infinity,back=-1;
+    for(let c=j;c>=at&&j-c<400;c--){const had=prev.get(c);if(had===undefined)continue;
+     const took=said[j]-said[c];if(took>3*exp+4&&back>=0)break;
+     const cost=(had.cost??had)+(took-exp)**2/(exp+1)+(c==j?2:0);if(cost<best){best=cost;back=c}}
+    if(back>=0)row.set(j,{cost:best-(fresh[i]?4:2)*Math.min(pauses[j][2],1.5),back})}
+   if(!row.size){const c=[...prev.keys()].at(-1);row.set(c,{cost:(prev.get(c).cost??0),back:c})}
+   rows.push(row);
+  }
+  const exp=sizes[to-1]*rate;let best=Infinity,j=at;
+  for(const [c,had] of rows.at(-1)){const left=(open?all:said[last])-said[c],cost=(had.cost??had)+(ends?(left-exp)**2/(exp+1):0);if(cost<best){best=cost;j=c}}
+  for(let i=to-1;i>=from;i--){out[i]=pauses[j][0];if(i>from)j=rows[i-from].get(j).back}
+ });
+ return out;
+}
+// </match>
+
+// The language a file's name ends in, as in book-pl.m4b, book-en-sample.mp3 or book-fr-03.mp3.
+const CODES=new Set('af am ar as az ba be bg bn bo ca ceb ckb cs cy da de el en eo es et eu fa fi fr ga gd gl gu he hi hr ht hu hy id is it ja jv ka kk kk-Arab km kn ko ku ky lb lo lt lv mg mk ml mn mn-Mong mr ms mt my nb ne nl nn or pa pl ps pt ro ru sa sd si sk sl so sq sr su sv sw ta te tg th tk tl tr tt ug uk ur uz vi war yi yue zh zh-Hant'.split(' '));
+function languageOf(name){
+ const m=(name||'').replace(/\.\w+$/,'').replace(/([-_ ]\d+)+$/,'').replace(/-sample$/,'').match(/[-_]([a-z]{2,3})(-Hant)?$/i);
+ if(!m)return'';const code=m[1].toLowerCase()+(m[2]?'-Hant':'');return CODES.has(code)?code:'';
+}
 
 // --- the voice --------------------------------------------------------------
 function light(i){
@@ -201,27 +267,90 @@ function light(i){
  let o=i;while(o>0&&!units[o].o&&units[o-1].block==units[i].block)o--; // Its original may stand with the sentence before.
  for(const [k,s] of [[i,'t'],[o,'o']])texts.forEach((t,n)=>{if(wanted()[n]==s)t.querySelector(`[data-u="${k}"]`)?.classList.add('on')});
 }
-function current(){let lo=0,hi=timed.length-1,t=audio.currentTime+.03,found=-1;while(lo<=hi){const m=lo+hi>>1;if(units[timed[m]].at<=t){found=timed[m];lo=m+1}else hi=m-1}return found}
+function current(){if(!synced()||resume&&audio.readyState<1)return -1;let lo=0,hi=timed.length-1,t=off[part]+audio.currentTime+.03,found=-1;while(lo<=hi){const m=lo+hi>>1;if(units[timed[m]].at<=t){found=timed[m];lo=m+1}else hi=m-1}return found}
 const clock=s=>{s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
 function step(){
  const i=current();if(following&&i>=0&&!seen(i))show(i,i>=range[1]?1:-1);light(audio.paused&&!audio.currentTime?-1:i);
  $('#clock').textContent=`${clock(audio.currentTime)} / ${clock(audio.duration)}`;if(document.activeElement!=$('#seek')||!audio.paused)$('#seek').value=audio.currentTime;
 }
+// With no sentence times, the place in the sound is remembered by itself.
+const remember=()=>{if(hasSound&&own&&audio.currentTime)store.set(place()+':at',part+':'+audio.currentTime)};
+audio.ontimeupdate=()=>{remember();if(audio.paused&&own&&!synced())step()};
 const tick=()=>{if(!audio.paused){step();requestAnimationFrame(tick)}};
-function playFrom(i){const next=timed.find(u=>u>=i);if(next==null)return note('This part is not read aloud.');note('');audio.currentTime=units[next].at;following=true;$('#follow').hidden=true;start()}
+function playFrom(i){const next=timed.find(u=>u>=i);if(next==null)return note('This part is not read aloud.');if(!own)note('');seek(units[next].at);following=true;$('#follow').hidden=true;start()}
 const start=()=>audio.play().catch(e=>{if(e.name!='AbortError')note('This sound file could not be played.')});
-function sound(src,name){
- audio.pause();if(address)URL.revokeObjectURL(address);address=src.startsWith('blob:')?src:'';hasSound=!!src&&timed.length>0;
- if(hasSound)audio.src=src;else audio.removeAttribute('src');
- $('#sound').hidden=!hasSound;$('#add').hidden=hasSound||!timed.length;
- if(src&&!timed.length)note('This reader file does not know when each sentence is read. Make the audiobook with the kit, then open the file again.');
- else if(name&&book.audio&&name!=book.audio)note(`This book expects ${book.audio}. If the lights do not match the voice, choose that one.`);
+// ``list`` is [{src, name}]: none, the book's audiobook, or one's own in one file or several.
+function sound(list){
+ audio.pause();for(const p of parts)if(p.src.startsWith('blob:')&&!list.some(q=>q.src==p.src))URL.revokeObjectURL(p.src);
+ parts=list;hasSound=parts.length>0;note('');
+ job++;matched=false;heard=null;fixing=false;off=[0];$('#fix').hidden=true;
+ units.forEach(u=>u.at=u.made);timed=units.flatMap((u,i)=>u.at==null?[]:[i]);
+ own=parts.length>1||hasSound&&!timed.length;
+ $('#part').replaceChildren(...parts.map((p,i)=>new Option(`${i+1}/${parts.length} ${(p.name||'').replace(/\.\w+$/,'')}`,i)));$('#part').hidden=parts.length<2;
+ const [was,at]=(store.get(place()+':at')||'').split(':').map(Number);resume=0;
+ if(hasSound){const k=own&&was<parts.length?was:0;if(own&&k==was)resume=at||0;load(k)}else audio.removeAttribute('src');
+ $('#sound').hidden=!hasSound;$('#add').hidden=hasSound;
+ side=languageOf(parts[0]?.name)&&book.to&&languageOf(parts[0].name)!=book.to&&units.some(u=>u.o.trim())?'o':'t';
+ $('#side').value=side;$('#side').hidden=!own||!units.some(u=>u.o.trim());
+ $('#lights').hidden=!own;lit=-1;light(-1);if(own)lights?listen():note(unlit);
+ else if(parts[0]?.name&&book.audio&&parts[0].name!=book.audio)note(`This book expects ${book.audio}. If the lights do not match the voice, choose that one.`);
 }
-$('#play').onclick=()=>{if(!audio.paused)return audio.pause();const i=current();i>=0&&seen(i)&&!audio.ended?(following=true,start()):playFrom(range[0])};
+const unlit='Highlighting is off. It plays; turn the pages yourself.';
+function load(k){part=k;$('#part').value=k;audio.src=parts[k].src}
+function seek(t){const k=parts.length>1?off.findLastIndex(o=>o<=t):0;if(k!=part){resume=t-off[k];const on=!audio.paused;load(k);if(on)start()}else audio.currentTime=t-off[k]}
+const fixes=()=>`${place()}:fix:${side}:${parts.map(p=>p.name).join('|')}`;
+// Listens through the files for their pauses, one at a time to save memory.
+async function listen(){
+ const mine=job,pauses=[],starts=[];let from=0,tail=0;
+ try{
+  for(const [k,p] of parts.entries()){
+   note(`Matching the text to your audio… ${parts.length>1?`${k+1}/${parts.length}`:''}`);
+   const data=await(await fetch(p.src)).arrayBuffer();
+   if(data.byteLength>2e8)return note('This file is too long to match. Split it by chapter. It plays; turn the pages yourself.');
+   const sound=await new OfflineAudioContext(1,1,8000).decodeAudioData(data);if(mine!=job)return;
+   const found=pausesOf(sound.getChannelData(0),sound.sampleRate);
+   found.pauses.forEach(([at,quiet,worth],n)=>pauses.push([from+at,n?quiet:quiet+tail,worth]));
+   starts.push(from);from+=sound.duration;tail=found.tail;
+  }
+  off=starts;heard={pauses,dur:from-tail};
+  try{anchors=JSON.parse(store.get(fixes()))||[]}catch{anchors=[]}
+  rematch();
+ }catch{if(mine==job)note('Could not match the text to this audio. It plays; turn the pages yourself.')}
+}
+function rematch(){
+ const read=units.flatMap((u,i)=>u[side].trim()?[i]:[]),fresh=read.map((i,n)=>!n||units[i].block!=units[read[n-1]].block);
+ const at=anchors.map(([u,s])=>[read.indexOf(u),heard.pauses.findLastIndex(x=>x[0]<=s+.2)]).filter(([n,j])=>n>=0&&j>=0);
+ const times=match(read.map(i=>units[i][side].length),fresh,heard.pauses,heard.dur,at,paceOf(read.map(i=>units[i][side]).join('')));
+ units.forEach(u=>u.at=null);read.forEach((i,n)=>units[i].at=times[n]);timed=units.flatMap((u,i)=>u.at==null?[]:[i]);
+ matched=true;$('#fix').hidden=false;note('Highlights are approximate. If they drift, press Fix, then the sentence you hear.');
+ if(audio.currentTime){following=true;step()}
+}
+// The listener says which sentence is being read right now.
+function fix(i){
+ const t=off[part]+audio.currentTime;fixing=false;
+ anchors=[...anchors.filter(([u,s])=>u<i&&s<t||u>i&&s>t),[i,t]].sort((a,b)=>a[0]-b[0]);
+ store.set(fixes(),JSON.stringify(anchors));following=true;rematch();
+}
+$('#fix').onclick=()=>{fixing=true;note('Now press the sentence you hear.')};
+$('#side').onchange=e=>{
+ side=e.target.value;fixing=false;if(!heard)return;
+ try{anchors=JSON.parse(store.get(fixes()))||[]}catch{anchors=[]}
+ lit=-1;spread.querySelectorAll('.on').forEach(s=>s.classList.remove('on'));if(lights)rematch();
+};
+// For highlights that are only approximate; the kit's own audiobooks need no switch.
+const switched=()=>$('#lights').textContent=lights?'Highlight: on':'Highlight: off';switched();
+$('#lights').onclick=()=>{
+ lights=!lights;store.set('reader-lights',lights?'on':'off');switched();fixing=false;
+ if(!lights){job++;lit=-1;spread.querySelectorAll('.on').forEach(s=>s.classList.remove('on'));$('#fix').hidden=$('#follow').hidden=true;note(unlit)}
+ else if(heard){following=true;rematch()}else listen();
+};
+audio.onended=()=>{if(part+1<parts.length){load(part+1);start()}};
+$('#part').onchange=e=>{const on=!audio.paused;resume=0;load(+e.target.value);if(on)start()};
+$('#play').onclick=()=>{if(!audio.paused)return audio.pause();const i=current();!synced()||i>=0&&seen(i)&&!audio.ended?(following=true,start()):playFrom(range[0])};
 audio.onplay=async()=>{$('#play').textContent='Pause';requestAnimationFrame(tick);try{wake=await navigator.wakeLock?.request('screen')}catch{}};
 audio.onpause=()=>{$('#play').textContent=audio.currentTime>0&&!audio.ended?'Carry on':'Read it to me';$('#follow').hidden=true;wake?.release();wake=null};
-audio.onloadedmetadata=()=>{$('#seek').max=audio.duration;const i=timed.find(u=>u>=here);if(i!=null&&here>0)audio.currentTime=units[i].at;audio.playbackRate=+$('#speed').value;step()};
-audio.onerror=()=>{if(hasSound){sound('');note(local?'The audiobook is not in the books folder, so there is no sound.':'This sound file could not be opened.')}};
+audio.onloadedmetadata=()=>{$('#seek').max=audio.duration;const i=timed.find(u=>u>=here);if(own){audio.currentTime=resume;resume=0}else if(i!=null&&here>0)audio.currentTime=units[i].at;audio.playbackRate=+$('#speed').value;step()};
+audio.onerror=()=>{if(hasSound){const name=parts.length>1?parts[part].name:'';sound([]);note(name?`${name} could not be opened.`:local?'The audiobook is not in the books folder, so there is no sound.':'This sound file could not be opened.')}};
 $('#seek').oninput=e=>{audio.currentTime=+e.target.value;following=true;step()};
 $('#speed').onchange=e=>{audio.playbackRate=audio.defaultPlaybackRate=+e.target.value};
 $('#follow').onclick=()=>{following=true;show(Math.max(0,current()));light(current())};
@@ -241,16 +370,19 @@ spread.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];moved=false
 addEventListener('pointerup',e=>{if(!down)return;const x=e.clientX-down[0],y=e.clientY-down[1];down=null;if(Math.abs(x)>45&&Math.abs(x)>1.5*Math.abs(y)&&(e.pointerType!='mouse'||!String(getSelection()))){moved=true;turn(x<0?1:-1)}});
 addEventListener('pointercancel',()=>down=null);
 let rest=0;spread.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)<=Math.abs(e.deltaY))return;e.preventDefault();const now=Date.now();if(now-rest>250&&Math.abs(e.deltaX)>12)turn(e.deltaX>0?1:-1);rest=now},{passive:false});
-spread.addEventListener('click',e=>{const s=e.target.closest('[data-u]');if(!s||moved||String(getSelection()))return;const i=+s.dataset.u;if(hasSound&&units[i].at!=null){playFrom(i)}else{light(lit==i?-1:i)}});
+spread.addEventListener('click',e=>{const s=e.target.closest('[data-u]');if(!s||moved||String(getSelection()))return;const i=+s.dataset.u;if(fixing)return fix(i);if(hasSound&&synced()&&units[i].at!=null){playFrom(i)}else{light(lit==i?-1:i)}});
 
 const say=t=>$('#say').textContent=t;
+const isSound=f=>f.type.startsWith('audio/')||/\.(m4b|m4a|mp3|flac|wav)$/i.test(f.name);
+// Some browsers do not know .m4b by name, but play it as MP4.
+const opened=f=>({name:f.name,src:URL.createObjectURL(/\.m4b$/i.test(f.name)?f.slice(0,f.size,'audio/mp4'):f)});
 async function choose(files){
- files=[...files];const text=files.find(f=>/\.json$/i.test(f.name)),voice=files.find(f=>f.type.startsWith('audio/')||/\.(m4b|m4a|mp3|flac|wav)$/i.test(f.name));
+ files=[...files];const text=files.find(f=>/\.json$/i.test(f.name)),voices=files.filter(isSound).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
  try{
   if(text){let data;try{data=JSON.parse(await text.text())}catch{throw Error('This file is damaged or is not a reader file.')}take(data)}
-  else if(!voice||!book||app.hidden)throw Error(voice?'Choose the file ending in .reader.json as well.':'Choose the file ending in .reader.json. The kit leaves it beside the translated book.');
-  // Some browsers do not know .m4b by name, but play it as MP4.
-  if(voice)sound(URL.createObjectURL(/\.m4b$/i.test(voice.name)?voice.slice(0,voice.size,'audio/mp4'):voice),voice.name);
+  else if(!voices.length||!book||app.hidden)throw Error(voices.length?'Choose the file ending in .reader.json as well.':'Choose the file ending in .reader.json. The kit leaves it beside the translated book.');
+  // Beside the book's own audiobook, other files are not needed.
+  const own=voices.find(f=>f.name==book.audio);if(voices.length)sound((own?[own]:voices).map(opened));
   say('');
  }catch(e){app.hidden?say(e.message):note(e.message)}
 }
@@ -260,14 +392,14 @@ $('#close').onclick=()=>{audio.pause();if(window.opener)window.close();if(asked.
 
 async function fetched(folder,name){
  say('Opening the book…');
- try{const r=await fetch(folder+encodeURIComponent(name));if(!r.ok)throw Error('This book was not found.');take(await r.json());if(book.audio)sound(folder+encodeURIComponent(book.audio));say('')}
+ try{const r=await fetch(folder+encodeURIComponent(name));if(!r.ok)throw Error('This book was not found.');take(await r.json());if(book.audio)sound([{src:folder+encodeURIComponent(book.audio),name:book.audio}]);say('')}
  catch(e){app.hidden=true;$('#open').hidden=false;say(e.message)}
 }
 // A book made in this browser (app/engine.js) is in the browser's own storage.
 async function kept(name){
  say('Opening the book…');
  try{const store=await import('../app/store.js'),blob=await store.file(name);if(!blob)throw Error('This book is not in this browser any more.');
-  take(JSON.parse(await blob.text()));const voice=book.audio&&await store.file(book.audio);if(voice)sound(URL.createObjectURL(voice),book.audio);say('')}
+  take(JSON.parse(await blob.text()));const voice=book.audio&&await store.file(book.audio);if(voice)sound([{src:URL.createObjectURL(voice),name:book.audio}]);say('')}
  catch(e){app.hidden=true;$('#open').hidden=false;say(e.message)}
 }
 $('#demo').onclick=()=>fetched('demo/','kokoro-en.reader.json');

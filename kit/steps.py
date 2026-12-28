@@ -28,9 +28,16 @@ class Plan:
     whole: int = 0  # Bytes of all the book's passages, also when only a sample is cut.
 
 
+def english_name(stem: str, sample: bool = False) -> str:
+    """``stem`` saying that what is in the file is English: ``book-en``, ``book-en-sample``."""
+    base = stem.removesuffix("-sample")
+    tail = "-sample" if sample or base != stem else ""
+    return base.removesuffix("-en") + "-en" + tail
+
+
 def sound_name(book: Path, sample: bool) -> str:
-    """The audiobook's name without its ending. A translation's sample is one already."""
-    return f"{book.stem.removesuffix('-sample')}-sample" if sample else book.stem
+    """The audiobook's name without its ending. It says the language read: English, today."""
+    return english_name(book.stem, sample)
 
 
 def letters(document: Document) -> int:
@@ -99,16 +106,37 @@ def read_as_is(path: Path, title: str | None = None, author: str | None = None) 
     book = ebook.load(path)
     if is_english(book.markdown) is False:
         raise ebook.EbookError("this book is not in English; translate it first")
-    beside = reader.beside(path)
-    old = reader.load(beside)
-    if old and (old.get("audio") or any(s[0] for c in old["chapters"] for b in c["blocks"] for s in b["s"])):
-        return beside
+    beside = reader.beside(path.with_name(english_name(path.stem) + path.suffix))
+    for there in (beside, reader.beside(path)):
+        old = reader.load(there)
+        if old and (old.get("audio") or any(s[0] for c in old["chapters"] for b in c["blocks"] for s in b["s"])):
+            return there
     title = title or book.title or path.stem.replace("_", " ")
     document, _ = chapters_of(book, title)
     if not document.chapters:
         raise ebook.EbookError("No readable text was found in this book")
     chapters = reader.with_sound(Document(document.everything), [], None)
     return reader.save(beside, chapters, title, author or book.author, "en")
+
+
+def read_pair(first: Path, second: Path) -> Path:
+    """The reader's file for a book somebody has in two languages: ``first`` the original and
+    ``second`` the translation, or the other way round if only ``first`` is in English."""
+    books = [ebook.load(first), ebook.load(second)]
+    if books[0].markdown == books[1].markdown:
+        raise ebook.EbookError("These two are the same text")
+    english = [is_english(book.markdown) for book in books]
+    if english[0] and not english[1]:
+        first, second, books, english = second, first, books[::-1], english[::-1]
+    chapters = reader.from_two_books(books[0].markdown, books[1].markdown)
+    if not chapters:
+        raise ebook.EbookError("No readable text was found in this book")
+    beside = reader.beside(second)
+    old = reader.load(beside)
+    audio = old["audio"] if old and old.get("audio") and reader.timed(chapters, old) else None
+    title = books[1].title or second.stem.replace("_", " ")
+    return reader.save(beside, chapters, title, books[1].author or books[0].author,
+                       "en" if english[1] else "", audio)
 
 
 def doubts(results: list[list[str]]) -> list[str]:

@@ -28,7 +28,9 @@ body { display: flex; min-height: 100vh; }
 .soft { color: var(--soft); font-size: 15px; }
 
 #drop { cursor: pointer; }
-#drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#pair { position: relative; white-space: nowrap; }
+#pair:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+#pair input, #drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 #drop:focus-within { outline: 3px solid var(--ink); outline-offset: 6px; }
 #drop .page { justify-content: center; align-items: center; text-align: center; }
 #drop:hover .btn { text-decoration: underline; }
@@ -161,6 +163,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-heigh
       <p id="instead"></p>
       <button type="button" class="red big" id="read">Read it now</button>
       <button type="button" class="red big" id="switch"></button>
+      <label class="btn big" data-for="read" id="pair"><span>Add its other language</span><input type="file" id="second"></label>
       <div class="field" data-for="audiobook" id="who"><label for="voice" style="font-size:15px;font-weight:600">Voice</label>
         <div class="row" style="margin-top:5px"><select name="voice" id="voice"></select><button type="button" id="hear">Listen</button></div></div>
       <details id="extra" class="soft"><summary></summary><div></div></details>
@@ -303,7 +306,7 @@ function show() {
   // Right page: what to do with it
   $('ask').hidden = !asking;
   $('instead').hidden = $('switch').hidden = !foreign && !already;
-  $('instead').textContent = foreign ? (kind === 'read' ? 'Not in English. Translate it to read both side by side.' : 'Not in English. Audiobooks are English only.') : 'Or pick another language.';
+  $('instead').textContent = foreign ? (kind === 'read' ? 'Not in English. Translate it, or add your own translation.' : 'Not in English. Audiobooks are English only.') : 'Or pick another language.';
   $('switch').textContent = foreign ? 'Translate it' : 'Make the audiobook';
   $('switch').classList.toggle('red', !already);
   // A book in English needs no translation to be read.
@@ -515,6 +518,25 @@ async function read() {
   } catch (error) { message(error.message); }
 }
 
+// The same book in another language, one's own: the two are read side by side.
+async function pairUp(file) {
+  $('second').value = '';
+  if (!file) return;
+  const label = $('pair').firstElementChild, was = label.textContent;
+  label.textContent = 'Matching the two…';
+  $('second').disabled = true; message('');
+  try {
+    const saved = await call('/api/upload?name=' + encodeURIComponent(file.name), file);
+    await call('/api/book?name=' + encodeURIComponent(saved.book));  // Says why, if it cannot be read.
+    const made = await call('/api/read', { book: book.book, other: saved.book });
+    location.href = engine.reader(made.read);
+  } catch (error) {
+    message(error.message);
+    try { take(await call('/api/state')); } catch { /* Said already. */ }
+  }
+  label.textContent = was; $('second').disabled = false;
+}
+
 async function open(name) { return add(name, async () => name); }
 async function upload(list) {
   const files = [...list ?? []];  // Before the field is emptied, which empties the list too.
@@ -649,6 +671,7 @@ for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(
 });
 form.onsubmit = e => { e.preventDefault(); if (!$('actions').hidden) start(true); };
 $('read').onclick = read;
+$('second').onchange = e => pairUp(e.target.files[0]);
 $('switch').onclick = () => choose(kind === 'translate' ? 'audiobook' : 'translate');
 $('other').onclick = () => { book = behind = null; leave(); };
 $('stop').onclick = async () => { try { job = await call('/api/stop', {}); follow(); } catch (error) { message(error.message); } };
@@ -672,7 +695,7 @@ player.onpause = player.onended = () => $('hear').textContent = 'Listen';
   $('private').textContent = `Stays ${inBrowser() ? 'in this browser' : 'on this computer'}`;
   if (!inBrowser()) $('home').removeAttribute('href');
   for (const kind in state.saves) for (const option of [...form[`format-${kind}`].options]) if (!state.saves[kind].includes(option.value)) option.remove();
-  $('file').accept = state.formats.join(',');
+  $('file').accept = $('second').accept = state.formats.join(',');
   $('to').append(...['English', ...state.languages.filter(l => l !== 'English')].map(l => el('option', { value: l, textContent: l })));
   const options = list => list.map(v => el('option', { value: v.id, textContent: v.label }));
   $('voice').append(el('optgroup', { label: 'Best for audiobooks' }, ...options(state.voices.filter(v => v.suggested))),

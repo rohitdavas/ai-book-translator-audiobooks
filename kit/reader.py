@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import json
 import re
+from bisect import bisect_left
 from collections.abc import Sequence
 from difflib import SequenceMatcher
+from itertools import accumulate
 from pathlib import Path
 
 from .narrate import Document
@@ -93,6 +95,73 @@ def _blocks(markdown: str) -> list[Block]:
     return parse_markdown(markdown, skip_code=False)
 
 
+def _match(a: Sequence[Block], b: Sequence[Block], reach: int = 80) -> list[tuple[int, int]]:
+    """Like ``_align``, for the paragraphs of two whole books. Only pairs about equally far
+    into both are looked at, or it would take too long; a heading likes a heading."""
+    into = [list(accumulate((len(x.text) for x in blocks), initial=0)) for blocks in (a, b)]
+    scale = into[1][-1] / max(1, into[0][-1])
+    best: list[dict[int, tuple[float, tuple[int, int] | None]]] = [{} for _ in range(len(a) + 1)]
+    best[0][0] = (0.0, None)
+    for i in range(len(a) + 1):
+        middle = bisect_left(into[1], into[0][i] * scale)
+        last = len(b) if i == len(a) else min(len(b), middle + reach)
+        for j in range(max(0, middle - reach), last + 1):
+            for (m, n), unusual in _MOVES.items():
+                before = best[i - m].get(j - n) if i >= m and j >= n else None
+                if before is None:
+                    continue
+                x, y = (into[0][i] - into[0][i - m]) * scale, into[1][j] - into[1][j - n]
+                odd = any(k.is_heading() for k in a[i - m:i]) != any(k.is_heading() for k in b[j - n:j])
+                cost = before[0] + unusual + 3 * odd + (x - y) ** 2 / (7 * (x + y) + 1)
+                if j not in best[i] or cost < best[i][j][0]:
+                    best[i][j] = (cost, (m, n))
+    moves, i, j = [], len(a), len(b)
+    while i or j:
+        m, n = best[i][j][1]
+        moves.append((m, n))
+        i, j = i - m, j - n
+    return moves[::-1]
+
+
+def _beside(before: Sequence[Block], after: Sequence[Block], moves: list[tuple[int, int]]) -> list[tuple[Block, str]]:
+    """Each block of ``after`` with its original."""
+    matched: list[tuple[Block, str]] = []
+    i = j = 0
+    early = ""  # Originals left out before the first that was not.
+    for m, n in moves:
+        source = " ".join(b.text for b in before[i:i + m])
+        if n:
+            matched += [(b, f"{early} {source}".strip() if k == 0 else "") for k, b in enumerate(after[j:j + n])]
+            early = ""
+        elif matched:
+            last, original = matched[-1]
+            matched[-1] = (last, f"{original} {source}".strip())
+        else:
+            early = f"{early} {source}".strip()
+        i, j = i + m, j + n
+    return matched
+
+
+def from_two_books(original: str, translation: str) -> list[dict]:
+    """Chapters with both languages, from two books somebody has, as Markdown."""
+    before, after = _blocks(original), _blocks(translation)
+    if not before or not after:
+        return []
+    return _chapters(_beside(before, after, _match(before, after)))
+
+
+def timed(chapters: list[dict], old: dict) -> bool:
+    """Put the times of ``old`` on ``chapters``, if the words are the same."""
+    if _texts({"chapters": chapters}) != _texts(old):
+        return False
+    pairs = zip((b for c in chapters for b in c["blocks"]), (b for c in old["chapters"] for b in c["blocks"]))
+    for new, had in pairs:
+        if len(new["s"]) == len(had["s"]):
+            for sentence, (_, _, *at) in zip(new["s"], had["s"]):
+                sentence += at
+    return True
+
+
 def from_translation(passages: list[list[str]], results: list[str]) -> list[dict]:
     """Chapters with both languages, from what was sent to the model and what came back."""
     matched: list[tuple[Block, str]] = []
@@ -102,14 +171,14 @@ def from_translation(passages: list[list[str]], results: list[str]) -> list[dict
             matched += [(b, a.text) for a, b in zip(before, after)]
             continue
         # Paragraphs were merged or split.
-        i = j = 0
-        for m, n in _align([b.text for b in before], [b.text for b in after]):
-            source = " ".join(b.text for b in before[i:i + m])
-            if not n and matched:
-                last, text = matched[-1]
-                matched[-1] = (last, f"{text} {source}")
-            matched += [(b, source if k == 0 else "") for k, b in enumerate(after[j:j + n])]
-            i, j = i + m, j + n
+        moves = _align([b.text for b in before], [b.text for b in after])
+        joined = _beside(before, after, moves)
+        if matched and moves and not moves[0][1]:  # Left out at the start of this passage.
+            last, original = matched[-1]
+            lost = " ".join(b.text for b in before[:moves[0][0]])
+            matched[-1] = (last, f"{original} {lost}".strip())
+            joined = _beside(before[moves[0][0]:], after, moves[1:])
+        matched += joined
     return _chapters(matched)
 
 

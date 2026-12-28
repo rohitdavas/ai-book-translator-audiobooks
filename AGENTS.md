@@ -37,7 +37,7 @@ also reports whether `ffmpeg` is missing on a Mac. Ask before installing it.
 3. **Let the user hear it.** Ask which voice they want for this book; they
    choose per book from `voices/index.html` (made by `python -m kit.voices`), by name or
    number. Then `audiobook.py BOOK --voice NAME --sample`
-   Writes `BOOK-sample.mp3`, about a minute. You cannot judge the sound, so
+   Writes `BOOK-en-sample.mp3`, about a minute. You cannot judge the sound, so
    give it to the user and wait for their OK on the voice and speed before a
    whole book, unless they already chose or told you to go ahead.
 4. **Narrate.** `audiobook.py BOOK --voice NAME` (it keeps the computer awake).
@@ -47,7 +47,7 @@ also reports whether `ffmpeg` is missing on a Mac. Ask before installing it.
    divided by about 3.3.
 5. **Verify, then report.** The command checks the file's length itself and
    exits non-zero on failure. Confirm the chapters with
-   `ffprobe -v error -show_chapters BOOK.m4b`, then tell the user the path,
+   `ffprobe -v error -show_chapters BOOK-en.m4b`, then tell the user the path,
    length, chapter count, and anything skipped.
 
 ## A book in another language

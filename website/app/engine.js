@@ -447,6 +447,7 @@ export async function call(path, body) {
     }
     case '/api/read': {
       await give(body.book);
+      if (body.other) await give(body.other);
       const made = await python().call('read_as_is', body);
       await keep(made);
       return made;

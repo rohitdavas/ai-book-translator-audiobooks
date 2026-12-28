@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Your own two books.** Under "Read", add the same book in another language to read the two side by side.
+- **Your own audiobook** plays in the reader. Choose all its files at once if it is split. Sentences light up roughly in step, found from the pauses; "Fix" corrects a drift, and highlighting can be switched off.
+- An audiobook's name now says its language: `book-en.m4b`. One made before keeps its name. Tried only on short samples.
 - **Phones.** The reader now works on a phone held sideways and on very small screens.
 - A file that cannot be read is no longer left among your books, and a damaged reader file says so. The book you had open stays open, and the page says when only one of several dropped files was taken.
 - **How long it will take.** Your computer's speed is measured as it works and remembered. After
