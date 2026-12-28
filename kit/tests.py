@@ -735,5 +735,30 @@ with web.Server(("127.0.0.1", 0), web.Handler) as server:
     asked.close()
     server.shutdown()
 
+# the reader: turning the page while it reads takes the voice there (needs Node, as kit.same does)
+if node := shutil.which("node"):
+    page = (ROOT / "website" / "reader" / "index.html").read_text(encoding="utf-8")
+    wanted = ("function turn(", "function voiceHere(", "const seen=", "function playFrom(", "$('#chapter').onchange=")
+    lines = "\n".join(line for line in page.splitlines() if line.startswith(wanted))
+    # Three pages of ten sentences, a second each; nobody reads the last page.
+    stubs = """
+const units=Array.from({length:30},(_,i)=>({at:i<20?i:null})),timed=[...Array(20).keys()],sections=[{from:0},{from:10},{from:20}];
+let range=[0,10],following=true;const audio={paused:false,currentTime:3},boxes={},$=s=>boxes[s]??={},note=()=>{},start=()=>{};
+const show=u=>{const a=Math.floor(u/10)*10;range=[a,a+10]},out=[],see=()=>out.push([audio.currentTime,following]);
+"""
+    steps = """
+turn(1);see();turn(-1);see();turn(1);turn(1);see();
+audio.paused=true;audio.currentTime=3;show(0);turn(1);see();
+audio.paused=false;$('#chapter').onchange({target:{value:'0'}});see();
+$('#chapter').onchange({target:{value:'2'}});see();
+console.log(JSON.stringify(out))
+"""
+    run = subprocess.run([node, "-e", stubs + lines + steps], capture_output=True, text=True, encoding="utf-8")
+    got = json.loads(run.stdout) if run.returncode == 0 else run.stderr[-300:]
+    want = [[10, True], [0, True], [10, False], [3, False], [0, True], [0, False]]
+    for n, name in enumerate(("next page", "page back", "onto a page nobody reads", "while paused",
+                              "choosing a chapter", "a chapter nobody reads")):
+        ok(f"reader: the voice follows, {name}", isinstance(got, list) and got[n] == want[n], got)
+
 print(f"\n{len(failed)} failed" if failed else "\nall passed")
 sys.exit(bool(failed))

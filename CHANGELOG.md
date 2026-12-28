@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Turning the page moves the voice.** While a book is read to you, the next or previous page,
+  or another chapter, is read from its start.
 - **Night colours.** Every page turns dark when your computer does, with yellow headlines and
   the same red. The ☾ Night / ☀ Day button on each page overrides that, and is remembered.
 - **A folder for each book.** The book, its samples, translations and audiobooks are kept
