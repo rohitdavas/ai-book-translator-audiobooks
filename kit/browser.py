@@ -120,7 +120,8 @@ def plan_sound(asked: dict) -> dict:
     title = (asked.get("title") or "").strip() or book.title or path.stem
     document, _ = chapters_of(book, title)
     whole = Document(document.everything)
-    if sample:
+    # A translation's sample is read whole: the reader shows the same text with the voice.
+    if sample and not path.stem.endswith("-sample"):
         document = first_words(document, 150)
         whole = Document(document.chapters)  # The reader shows what the sample holds.
     voice = asked.get("voice") or DEFAULT_VOICE

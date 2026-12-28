@@ -260,7 +260,7 @@ function show() {
 
   $('heading').textContent = {
     empty: 'Add a book', opening: 'Opening your book', done: text.done, ended: ENDED[job?.state],
-    working: job?.sample ? text.sampling : text.working,
+    working: !job?.sample ? text.working : kind === 'audiobook' && job.book.endsWith('-sample.md') ? 'Reading your sample aloud' : text.sampling,
     form: foreign ? 'Translate it first' : already ? 'Already in English' : sampled() ? text.sampled : text.ask,
   }[now];
   $('choice').hidden = now !== 'empty' && !asking;

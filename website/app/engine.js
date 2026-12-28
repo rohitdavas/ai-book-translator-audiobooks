@@ -246,6 +246,8 @@ async function madeBefore(mine, asked, output) {
   const record = await store.get('notes', 'made:' + output);
   if (record ? record.asked !== await signature(asked) : asked.sample) return null;
   const read = output.replace(/\.[^.]+$/, '.reader.json');
+  // Translating a sample again writes its reader file anew: the voice has to be put back.
+  if (asked.kind === 'audiobook' && asked.sample && JSON.parse(await (await store.file(read))?.text() ?? '{}').audio !== output) return null;
   const text = asked.kind === 'translate' && asked.sample ? (await there.text()).replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^#+ /gm, '').trim() : '';
   return { output, read: await store.file(read) ? read : '', text, checks: record?.checks ?? [], reused: true };
 }

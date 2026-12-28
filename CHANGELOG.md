@@ -5,7 +5,8 @@
 - **A folder for each book.** The book, its samples, translations and audiobooks are kept
   together in `books/`, and the page shows the folders. Books already there are moved into
   theirs when the page next starts. What was made before is not made again.
-- After a translation sample, "Hear this sample" reads it aloud.
+- After a translation sample, "Hear this sample" reads all of it aloud, and the reader follows
+  the voice in both languages.
 - The models are now in `models/`; ones already downloaded are moved, not downloaded again.
 - **It works in the browser, with nothing to install.** The website has the app: add a book,
   translate it, make the audiobook, read it side by side. The models are downloaded into your

@@ -138,6 +138,10 @@ def made_before(book: Path, output: Path, asked: dict) -> bool:
     terminal or by an earlier version) only a whole one counts: a sample is quick to make."""
     if not output.is_file():
         return False
+    if asked.get("kind") == "audiobook" and asked.get("sample"):
+        # Translating a sample again writes its reader file anew: the voice has to be put back.
+        if (reader.load(reader.beside(output)) or {}).get("audio") != output.name:
+            return False
     record = records(output.parent).get(output.name)
     return record.get("asked") == signature(book, asked) if record else not asked.get("sample")
 

@@ -571,6 +571,23 @@ ok("sample: heard after translating, under the same name, with both languages",
    made.get("output") == "a-en-sample.m4b" and made.get("read") == "a-en-sample.reader.json" and read and
    any(s[0] and len(s) == 3 for c in read["chapters"] for b in c["blocks"] for s in b["s"]), (made, read))
 
+# the voice reads all that the translation's sample holds, so the two share one reader file
+(browser.BOOKS / "long.md").write_text("# Strona\n\nTytul.\n\n# Rozdzial\n\n" + "Kot spi w domu. " * 80, encoding="utf-8")
+count = len(ask("plan_translation", {"book": "long.md", "title": "Long", "sample": True})["passages"])
+english = [["# Page\n\nTitle.", ""], ["# Chapter\n\n" + "The cat sleeps in the house. " * 60, ""], ["It wakes.", ""]]
+english = (english + [["It purrs.", ""]] * count)[:count]
+translated = ask("finish_translation", english)
+sound = ask("plan_sound", {"book": "long-en-sample.md", "sample": True})
+parts = [{"sizes": [len(f) for f in frames[1]], "silence": False, "starts": [[0.0] for _ in p["items"]]} for p in sound["parts"]]
+made = ask("finish_sound", "aac", [0x13, 0x08], 1024, 24000, 0, parts)
+read = reader.load(browser.BOOKS / made.get("read", "nothing"))
+said = [s for c in read["chapters"] for b in c["blocks"] for s in b["s"]] if read else []
+ok("sample: the voice reads the whole of a translation's sample", said and all(len(s) == 3 for s in said)
+   and any("Title" in s[1] for s in said), (len(said), sum(len(s) == 3 for s in said), made))
+ask("plan_translation", {"book": "long.md", "title": "Long", "sample": True})
+ask("finish_translation", english)
+ok("sample: translating it again keeps the voice", reader.load(browser.BOOKS / translated["read"])["audio"] == "long-en-sample.m4b")
+
 # Word files where pandoc cannot run
 import pypandoc
 (D / "w.md").write_text("---\ntitle: The Lamp\nauthor: Ann Ray\n---\n\n# One\n\nIt *rained*.\n\n- a thing\n\n"
@@ -633,6 +650,9 @@ asked = {"kind": "audiobook", "book": "Tale.txt", "sample": True, "voice": "af_h
 made = web.BOOKS / "Tale" / "Tale-sample.mp3"
 made.write_bytes(b"sound")
 web.note(web.in_books("Tale.txt"), made, asked)
+ok("reuse: an audio sample the reader has lost is made again",
+   not web.made_before(web.in_books("Tale.txt"), made, dict(asked)))
+reader.save(reader.beside(made), [], "Tale", None, "en", made.name)
 ok("reuse: the same request with its file there is not made again", web.made_before(web.in_books("Tale.txt"), made, dict(asked)))
 ok("reuse: another voice is made", not web.made_before(web.in_books("Tale.txt"), made, {**asked, "voice": "bf_emma"}))
 (web.BOOKS / "Tale" / web.MADE).unlink()

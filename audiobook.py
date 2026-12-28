@@ -117,7 +117,8 @@ def main() -> int:
         document.chapters = [c for n, c in enumerate(document, 1) if n in chosen]
         if not document.chapters:
             raise ValueError(f"--chapters {args.chapters} matches nothing; see --list")
-    if args.sample:
+    # A translation's sample is read whole: the reader shows the same text with the voice.
+    if args.sample and not args.book.stem.endswith("-sample"):
         document = first_words(document, 150)
         whole = Document(document.chapters)  # The reader shows what the sample holds.
 
