@@ -693,6 +693,26 @@ with web.Server(("127.0.0.1", 0), web.Handler) as server:
         got = (reply.status, reply.getheader("Location"))
         ok(f"kit serves {path}", got == wanted, got)
         asked.close()
+
+    def get(path, **headers):
+        asked = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+        asked.request("GET", path, headers=headers)
+        reply = asked.getresponse()
+        found = reply.status, reply.read(), reply.getheader("Content-Type"), reply.getheader("Location")
+        asked.close()
+        return found
+
+    # The reader's demo button asks for demo/ beside the page: without the slash that is elsewhere.
+    ok("kit sends /reader on to /reader/", get("/reader?book=x")[::3] == (302, "/reader/?book=x"), get("/reader?book=x")[::3])
+    demo = web.WEBSITE / "reader" / "demo"
+    status, body, kind, _ = get("/reader/demo/kokoro-en.reader.json")
+    ok("kit serves the demo book", status == 200 and body == (demo / "kokoro-en.reader.json").read_bytes(), status)
+    sound = json.loads((demo / "kokoro-en.reader.json").read_text(encoding="utf-8"))["audio"]
+    status, body, kind, _ = get(f"/reader/demo/{sound}", Range="bytes=0-99")
+    ok("kit serves the demo's sound, in parts", (status, len(body), kind) == (206, 100, "audio/mp4"), (status, len(body), kind))
+    for path in ("/reader/demo/", "/reader/demo/..", "/reader/demo/../index.html", "/reader/demo/%2e%2e%2findex.html",
+                 "/reader/demo/..%5cindex.html", "/reader/demo/nothing.json"):
+        ok(f"kit keeps to the demo folder: {path}", get(path)[0] == 404, get(path)[0])
     server.shutdown()
 
 print(f"\n{len(failed)} failed" if failed else "\nall passed")

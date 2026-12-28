@@ -440,8 +440,16 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/state":
             self._json({"kit": str(ROOT), "books": books(), "files": kept_files(), "languages": list(LANGUAGES), "voices": voice_list(),
                         "model": chosen(), "models": choices(), "formats": ebook.SUPPORTED, "job": job.report() if job else None})
-        elif path in ("/reader", "/reader/"):
+        elif path == "/reader":  # The page asks for files beside it, so its address ends in a slash.
+            self._send(302, b"", "text/plain", Location=f"/reader/?{url.query}" if url.query else "/reader/")
+        elif path == "/reader/":
             self._send(200, (WEBSITE / "reader" / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif path.startswith("/reader/demo/"):  # The reader's sample book: only the files in that folder.
+            name = path.removeprefix("/reader/demo/")
+            if found := next((f for f in (WEBSITE / "reader" / "demo").iterdir() if f.name == name), None):
+                self._file(found, False)
+            else:
+                self._json({"error": "Not found"}, 404)
         elif path == "/theme.css":
             self._send(200, (WEBSITE / "theme.css").read_bytes(), "text/css; charset=utf-8")
         elif path == "/api/job":
