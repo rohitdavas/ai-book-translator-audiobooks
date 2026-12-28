@@ -9,7 +9,9 @@ languages: it comes back in English, and then as an audiobook. It runs in your b
 with the kit on your own computer, using open models: no account, no fee per book, and your
 books are never uploaded.
 
-[![The reader: Japanese on the left page, English on the right, the sentence being read lit in both](docs/reader.jpg)](https://rohitdavas.github.io/ai-book-translator-audiobooks/reader/)
+https://github.com/user-attachments/assets/c5daf58c-81fb-418f-aa05-611d0f1caf96
+
+*Press play for sound: a Japanese book and its English translation, read aloud. A small model’s translation, not corrected.*
 
 **[Start here: open the app](https://rohitdavas.github.io/ai-book-translator-audiobooks/app/)** ·
 **[See the reader](https://rohitdavas.github.io/ai-book-translator-audiobooks/reader/)** ·

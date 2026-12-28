@@ -131,6 +131,9 @@ English book needs no translation or audiobook: "Just read it"), or opens that f
   website together with its libraries (`python -m kit.site --serve` to try it).
 - `kit/web.py` only starts the two scripts and reads what they print, so a changed
   `[n/m]`, `CHECK:` or `error:` line must be changed there too.
+- `docs/demo.mjs` (`node docs/demo.mjs`) records the reader into `docs/demo.gif` and
+  `docs/demo.mp4`. The README plays the MP4 from a GitHub attachment link: after a new recording,
+  upload it (drag into a comment box on github.com) and change the link.
 - `kit/start.py`: moves to `.venv`'s Python. `kit/setup.py`: what setup downloads.
 
 Keep it portable: `setup.bat` must always be all that Windows
