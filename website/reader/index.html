@@ -183,7 +183,9 @@ function flip(old,way){
  spread.append(cover,leaf);leaf.getBoundingClientRect();leaf.style.transform=`rotateY(${f?-180:180}deg)`;
  const timer=setTimeout(()=>settle?.(),520);settle=()=>{clearTimeout(timer);leaf.remove();cover.remove();settle=null};
 }
-function turn(way){const r=range;if(way>0?r[1]>=units.length:r[0]==0)return;if(!audio.paused)following=false;show(way>0?r[1]:r[0]-1,way);if(!audio.paused&&seen(current()))following=true,$('#follow').hidden=true}
+function turn(way){const r=range;if(way>0?r[1]>=units.length:r[0]==0)return;show(way>0?r[1]:r[0]-1,way);voiceHere()}
+// While it reads, the voice goes where the reader turns. A page nobody reads aloud leaves it where it was.
+function voiceHere(){if(audio.paused)return;const i=timed.find(seen);following=i!=null;if(following)playFrom(i);$('#follow').hidden=following}
 const seen=i=>i>=range[0]&&i<range[1];
 
 // --- the voice --------------------------------------------------------------
@@ -219,7 +221,7 @@ $('#follow').onclick=()=>{following=true;show(Math.max(0,current()));light(curre
 
 // --- turning and choosing ---------------------------------------------------
 $('#prev').onclick=()=>turn(-1);$('#next').onclick=()=>turn(1);
-$('#chapter').onchange=e=>{const to=sections[+e.target.value].from;if(!audio.paused)playFrom(to);show(to)};
+$('#chapter').onchange=e=>{const to=sections[+e.target.value].from;show(to);voiceHere()};
 $('#mode').onchange=e=>{mode=e.target.value;store.set('reader-mode',mode);cuts.clear();show(here)};
 const resize=d=>{size=Math.max(14,Math.min(34,size+d));store.set('reader-size',size);cuts.clear();show(here)};
 $('#less').onclick=()=>resize(-2);$('#more').onclick=()=>resize(2);
