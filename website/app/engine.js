@@ -212,7 +212,8 @@ async function start(asked) {
   // What a model was still busy with when it was stopped is dropped.
   running = Promise.race([asked.kind === 'translate' ? translate(mine, asked) : narrate(mine, asked), halted]).then(async made => {
     Object.assign(mine, made, { state: 'done', address: URL.createObjectURL(await store.file(made.output)) });
-    if (asked.kind === 'audiobook') await store.removeAll('parts', mine.parts);
+    if (asked.kind === 'audiobook') await store.removeAll('parts', mine.parts ?? []);
+    if (!made.reused) await store.put('notes', 'made:' + made.output, { asked: await signature(asked), checks: made.checks });
     await store.remove('notes', 'unfinished');
   }).catch(error => {
     if (stopping) mine.state = 'stopped';
@@ -229,10 +230,32 @@ async function keep(made) {
 }
 const noting = mine => (note, share) => { mine.note = note; mine.share = share; };
 
+// Each book's files go together in one folder, named as kit/shelf.py names it.
+function folderOf(name) {
+  let stem = name.replace(/(\.reader\.json|\.[^.]+)$/, '').replace(/-sample$/, '');
+  const code = library.codes.filter(c => stem.endsWith('-' + c) && stem.length > c.length + 1).sort((a, b) => b.length - a.length)[0];
+  return code ? stem.slice(0, -code.length - 1) : stem;
+}
+
+// What each result was made from, so as not to make it twice.
+const MATTERS = { translate: ['to', 'model', 'names', 'title', 'author', 'format', 'sample'], audiobook: ['voice', 'speed', 'title', 'author', 'format', 'sample'] };
+const signature = async asked => JSON.stringify([asked.book, (await store.file(asked.book))?.size, ...MATTERS[asked.kind].map(k => String(asked[k] || '').trim())]);
+async function madeBefore(mine, asked, output) {
+  const there = !asked.fresh && await store.file(output);
+  if (!there) return null;
+  const record = await store.get('notes', 'made:' + output);
+  if (record ? record.asked !== await signature(asked) : asked.sample) return null;
+  const read = output.replace(/\.[^.]+$/, '.reader.json');
+  const text = asked.kind === 'translate' && asked.sample ? (await there.text()).replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^#+ /gm, '').trim() : '';
+  return { output, read: await store.file(read) ? read : '', text, checks: record?.checks ?? [], reused: true };
+}
+
 async function translate(mine, asked) {
   mine.note = 'Reading the book';
   await give(asked.book);
-  const { passages } = await python().call('plan_translation', asked);
+  const { passages, output } = await python().call('plan_translation', asked);
+  const before = await madeBefore(mine, asked, output);
+  if (before) return before;
   const results = [];
   for (const { key } of passages) results.push(await store.get('passages', key));
   mine.total = passages.length; mine.done = results.filter(Boolean).length;
@@ -292,7 +315,9 @@ async function speaker(mine) {
 async function narrate(mine, asked) {
   mine.note = 'Reading the book';
   await give(asked.book);
-  const { parts, gap } = await python().call('plan_sound', asked);
+  const { parts, gap, output } = await python().call('plan_sound', asked);
+  const before = await madeBefore(mine, asked, output);
+  if (before) return before;
   const { name: codec, rate, frame } = await encoding();
   const keys = parts.map(p => `${voiceKind.dtype}:${codec}-${rate}:${p.key}`), done = [], lost = [];
   for (const key of keys) done.push(await store.get('parts', key));
@@ -366,7 +391,7 @@ async function state() {
   const files = await store.files(), kept = await voiceKept();
   return {
     books: files.filter(f => library.formats.some(e => f.name.toLowerCase().endsWith(e)) && !/-sample\.\w+$/.test(f.name)).map(f => f.name),
-    readable: files.filter(f => f.name.endsWith('.reader.json') && !f.name.endsWith('-sample.reader.json')).map(f => ({ file: f.name, name: f.name.replace('.reader.json', '') })),
+    files: files.map(f => ({ ...f, folder: folderOf(f.name) })),
     languages: library.languages, voices: library.voices, formats: library.formats,
     models: await models(), model: await translatorKept() >= library.translator.size ? library.translator.name : '',
     voice: { size: voiceKind.size, page: library.voice, here: Boolean(kept), kept: LOADS, program: PROGRAMS, program_from: 'this site',

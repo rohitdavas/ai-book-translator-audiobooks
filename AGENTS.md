@@ -123,6 +123,7 @@ English book needs no translation or audiobook: "Just read it"), or opens that f
   answers, else `engine.js`, which answers the same calls (`/api/state`, `/api/start`...): a
   change to one needs the other. There, `python.js` runs these same Python files, `voice.js` speaks,
   `sound.js` trims sound and picks its format and `store.js` keeps books, passages and parts. No build step, no framework.
+- `kit/shelf.py`: the folder of each book. `engine.js` names them the same way (`folderOf`).
 - `kit/steps.py`: what the scripts and the browser share around the models. `kit/browser.py`: what
   the page calls. `kit/m4b.py`: the audiobook file without ffmpeg. `kit/site.py`: puts the
   website together with its libraries (`python -m kit.site --serve` to try it).
@@ -161,7 +162,8 @@ one short book end to end. If the page uses what you changed, run `python -m kit
   `.cache/translate/llama-linux-*` is deleted there, run `setup.sh` again before translating.
   A new llama.cpp version means changing `BUILDS`, `LLAMA_COMMIT` and every checksum in `LLAMA`.
 - Everything stays inside this project: the model and work
-  files in `.cache/`, books and output in `books/`. Do not write elsewhere.
+  files in `.cache/`, models in `models/`, books and output in `books/`, one folder for each book
+  (`kit/shelf.py`: every file made of `NAME` begins with `NAME`). Do not write elsewhere.
 
 ## Releasing (only when the owner asks)
 

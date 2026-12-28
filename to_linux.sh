@@ -28,7 +28,7 @@ system="$(ssh "${share[@]}" "$host" "uname -sm; command -v rsync || true; mkdir 
 echo "Copying to $host:$folder"
 # Left out: what belongs to this computer, and what setup fetches over there.
 rsync -az --update -e "ssh ${share[*]}" \
-  --exclude=/.git --exclude=/.venv --exclude=/.cache/translate --exclude=/.cache/tools \
+  --exclude=/.git --exclude=/.venv --exclude=/.cache/translate --exclude=/models/translate --exclude=/.cache/tools \
   --exclude=/.cache/python --exclude=/.cache/work --exclude='/.cache/ssh*' \
   --exclude=__pycache__ --exclude=.DS_Store ./ "$host:$folder/"
 

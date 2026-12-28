@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import ModelVariant, cache_dir
+from .config import ModelVariant, cache_dir, models_dir
 from .errors import DownloadError, ModelNotFoundError
 
 _RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
@@ -47,7 +47,7 @@ def model_paths(variant: ModelVariant = "fp32", directory: Path | None = None) -
     """Where the files for ``variant`` live, whether or not they are present."""
     if variant not in _MODEL_FILES:
         raise ValueError(f"unknown model variant {variant!r}; choose from {sorted(_MODEL_FILES)}")
-    root = Path(directory) if directory else cache_dir() / "models"
+    root = Path(directory) if directory else models_dir("voice")
     return ModelPaths(root / _MODEL_FILES[variant][0], root / _VOICES_FILE[0])
 
 

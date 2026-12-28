@@ -26,11 +26,11 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import numpy as np
 
-from . import ebook, reader, steps
+from . import ebook, reader, shelf, steps
 from .languages import LANGUAGES, find
 from .narrate import model_paths
 from .narration import DEFAULT_VOICE
-from .start import BOOKS, ROOT, stop_cleanly
+from .start import BOOKS, ROOT, one_at_a_time, release, stop_cleanly
 from .steps import names_from, safe_name
 from .translation import choices, chosen
 from .voices import FOLDER as VOICES
@@ -48,24 +48,26 @@ class Refused(Exception):
 # --- books --------------------------------------------------------------------
 
 def in_books(name: str) -> Path:
-    """A file directly inside books/, and nothing else."""
-    path = BOOKS / name
-    if not name or Path(name).name != name or "\\" in name or name.startswith(".") or not path.is_file():
+    """A file of a book, in its folder inside books/, and nothing else."""
+    path = shelf.find(BOOKS, name)
+    if not path:
         raise Refused(f"There is no book called {name}")
     return path
 
 
+def newest(files: list[Path]) -> list[Path]:
+    return sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)
+
+
 def books() -> list[str]:
-    files = [f for f in BOOKS.glob("*") if f.suffix.lower() in ebook.SUPPORTED and f.is_file()
-             and not f.name.startswith(".") and not f.stem.endswith(("-sample", ".part"))]
-    return [f.name for f in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]
+    return [f.name for f in newest(shelf.files(BOOKS))
+            if f.suffix.lower() in ebook.SUPPORTED and not f.stem.endswith(("-sample", ".part"))]
 
 
-def readable() -> list[dict]:
-    """Books that open in the reader, the newest first."""
-    files = sorted(BOOKS.glob("*" + reader.ENDING), key=lambda f: f.stat().st_mtime, reverse=True)
-    return [{"file": f.name, "name": f.name.removesuffix(reader.ENDING)} for f in files
-            if not f.name.startswith(".") and not f.name.endswith("-sample" + reader.ENDING)]  # Offered with its sample.
+def kept_files() -> list[dict]:
+    """Everything in the books folder, for the page's folders."""
+    return [{"name": f.name, "folder": shelf.folder_of(f.name) if f.parent == BOOKS else f.parent.name,
+             "time": f.stat().st_mtime * 1000, "size": f.stat().st_size} for f in newest(shelf.files(BOOKS))]
 
 
 def save_upload(name: str, source, length: int) -> str:
@@ -80,13 +82,16 @@ def save_upload(name: str, source, length: int) -> str:
                     raise Refused("The upload was cut off. Please try again")
                 file.write(chunk)
                 length -= len(chunk)
-        target, number = BOOKS / name, 2
-        while target.exists() and target.read_bytes() != Path(temporary).read_bytes():
-            target = BOOKS / f"{Path(name).stem}-{number}{Path(name).suffix}"  # Never replace another book.
+        new, candidate, number = Path(temporary).read_bytes(), name, 2
+        while (there := shelf.find(BOOKS, candidate)) and there.read_bytes() != new:
+            candidate = f"{Path(name).stem}-{number}{Path(name).suffix}"  # Never replace another book.
             number += 1
-        os.replace(temporary, target)
-        target.chmod(0o644)
-        return target.name
+        if not there:  # The same book again keeps its folder, with all that was made of it.
+            target = BOOKS / shelf.folder_of(candidate) / candidate
+            target.parent.mkdir(exist_ok=True)
+            os.replace(temporary, target)
+            target.chmod(0o644)
+        return candidate
     finally:
         Path(temporary).unlink(missing_ok=True)
 
@@ -101,6 +106,42 @@ def details(name: str) -> dict:
     return _details(path, path.stat().st_mtime)
 
 
+# --- what was made already ----------------------------------------------------
+
+# In each book's folder: what each file there was made from, so as not to make it twice.
+MADE = ".made.json"
+MATTERS = {"translate": ("to", "model", "names", "title", "author", "format", "sample"),
+           "audiobook": ("voice", "speed", "title", "author", "format", "sample")}
+
+
+def signature(book: Path, asked: dict) -> list:
+    return [book.name, book.stat().st_size,
+            *(str(asked.get(key) or "").strip() for key in MATTERS.get(asked.get("kind"), ()))]
+
+
+def records(folder: Path) -> dict:
+    try:
+        found = json.loads((folder / MADE).read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note(book: Path, output: Path, asked: dict, checks: list[str] = []) -> None:
+    all_of_them = records(output.parent)
+    all_of_them[output.name] = {"asked": signature(book, asked), "checks": checks}
+    (output.parent / MADE).write_text(json.dumps(all_of_them, ensure_ascii=False), encoding="utf-8")
+
+
+def made_before(book: Path, output: Path, asked: dict) -> bool:
+    """Is it there already, made with these choices? Of a file with no record (made in a
+    terminal or by an earlier version) only a whole one counts: a sample is quick to make."""
+    if not output.is_file():
+        return False
+    record = records(output.parent).get(output.name)
+    return record.get("asked") == signature(book, asked) if record else not asked.get("sample")
+
+
 # --- the one job --------------------------------------------------------------
 
 # What was asked for, kept until it is done, so that a restart can carry on.
@@ -108,7 +149,8 @@ UNFINISHED = ROOT / ".cache" / "unfinished.json"
 
 class Job:
     def __init__(self, kind: str, book: str, command: list[str], output: Path, sample: bool,
-                 asked: dict) -> None:
+                 asked: dict, source: Path) -> None:
+        self.asked, self.source, self.reused = asked, source, False
         UNFINISHED.write_text(json.dumps(asked, ensure_ascii=False), encoding="utf-8")
         self.kind, self.book, self.output, self.sample = kind, book, output, sample
         self.state, self.note, self.error = "running", "Starting", ""
@@ -137,6 +179,7 @@ class Job:
                 self.state = "failed"
             else:
                 UNFINISHED.unlink(missing_ok=True)
+                note(self.source, self.output, self.asked, self.checks())
                 self.state = "done"
 
     def _read(self, line: str) -> None:
@@ -170,6 +213,9 @@ class Job:
                 pass
         self.process.wait()
 
+    def checks(self) -> list[str]:
+        return [line[7:] for line in self.lines if line.startswith("CHECK: ")]
+
     def report(self) -> dict:
         made = {}
         if self.state == "done":
@@ -182,8 +228,17 @@ class Job:
                 made["text"] = re.sub(r"(?m)^#+ ", "", made["text"])
         return {"kind": self.kind, "book": self.book, "sample": self.sample, "state": self.state,
                 "note": self.note, "error": self.error, "done": self.done, "total": self.total,
-                "checks": [line[7:] for line in self.lines if line.startswith("CHECK: ")],
+                "checks": self.checks(), "reused": self.reused,
                 "log": self.lines[-60:], **made}
+
+
+class Already(Job):
+    """A job whose result is there already: no model runs."""
+
+    def __init__(self, kind: str, book: str, output: Path, sample: bool) -> None:
+        self.kind, self.book, self.output, self.sample, self.reused = kind, book, output, sample, True
+        self.state, self.note, self.error, self.done, self.total = "done", "", "", 0, 0
+        self.lines = [f"CHECK: {line}" for line in records(output.parent).get(output.name, {}).get("checks", [])]
 
 
 class Interrupted:
@@ -231,7 +286,7 @@ def start(asked: dict) -> None:
         if kind == "translate":
             to = find(str(asked.get("to") or "English"))
             fmt = asked.get("format") if asked.get("format") in ("epub", "docx", "md") else "epub"
-            output = BOOKS / f"{stem}-{LANGUAGES[to]}{'-sample.md' if sample else '.' + fmt}"
+            output = book.parent / f"{stem}-{LANGUAGES[to]}{'-sample.md' if sample else '.' + fmt}"
             command = ["translate.py", str(book), "--to", to]
             model = str(asked.get("model") or chosen())
             choice = next((c for c in choices() if c["name"] == model), None)
@@ -246,7 +301,7 @@ def start(asked: dict) -> None:
                 command += ["--names", str(file)]
         elif kind == "audiobook":
             fmt = asked.get("format") if asked.get("format") in ("m4b", "mp3") else "m4b"
-            output = BOOKS / f"{steps.sound_name(book, sample)}.{'mp3' if sample else fmt}"
+            output = book.parent / f"{steps.sound_name(book, sample)}.{'mp3' if sample else fmt}"
             command = ["audiobook.py", str(book), f"--voice={asked.get('voice') or DEFAULT_VOICE}",
                        "--speed", str(float(asked.get("speed") or 1))]
         else:
@@ -258,7 +313,10 @@ def start(asked: dict) -> None:
                 command.append(f"--{key}={value}")
         if sample:
             command.append("--sample")
-        job = Job(kind, book.name, [sys.executable, *command, "-o", str(output)], output, sample, asked)
+        if not asked.get("fresh") and made_before(book, output, asked):
+            job = Already(kind, book.name, output, sample)
+            return
+        job = Job(kind, book.name, [sys.executable, *command, "-o", str(output)], output, sample, asked, book)
 
 
 # --- pages --------------------------------------------------------------------
@@ -354,7 +412,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/app", "/app/"):  # The website's address for this page.
             self._send(302, b"", "text/plain", Location="/")
         elif path == "/api/state":
-            self._json({"kit": str(ROOT), "books": books(), "readable": readable(), "languages": list(LANGUAGES), "voices": voice_list(),
+            self._json({"kit": str(ROOT), "books": books(), "files": kept_files(), "languages": list(LANGUAGES), "voices": voice_list(),
                         "model": chosen(), "models": choices(), "formats": ebook.SUPPORTED, "job": job.report() if job else None})
         elif path in ("/reader", "/reader/"):
             self._send(200, (WEBSITE / "reader" / "index.html").read_bytes(), "text/html; charset=utf-8")
@@ -453,6 +511,14 @@ def serve(kind: str) -> int:
             continue
     else:
         raise OSError("no free port for the page")
+    if BOOKS.is_dir():
+        try:
+            one_at_a_time()  # Not while a command in a terminal is making a book.
+        except OSError:
+            pass
+        else:
+            shelf.tidy(BOOKS)
+            release()
     job = left_over()
     atexit.register(lambda: job and job.stop())
     stop_cleanly()

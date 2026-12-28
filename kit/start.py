@@ -72,6 +72,14 @@ def one_at_a_time() -> None:
                       "wait for it, or stop it first") from None
 
 
+def release() -> None:
+    """Give up the claim of ``one_at_a_time``."""
+    global _lock
+    if _lock:
+        _lock.close()
+        _lock = None
+
+
 def check_writable(output: Path) -> None:
     """Find out now, not after hours of work, that the result cannot be saved."""
     try:

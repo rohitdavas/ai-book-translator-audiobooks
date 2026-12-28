@@ -69,7 +69,7 @@ python3 audiobook.py     # an English book -> audiobook
 ![The app: an open book, with the title on the left page and a translated sample on the right](website/page.jpg)
 
 Each script opens the page in your browser: add the book, try a
-sample, then make the whole one. Title, author, speed and format are under "Options". The result lands in `books/`. On [Linux](#linux) and
+sample, then make the whole one. Title, author, speed and format are under "Options". Each book has its own folder in `books/`, holding the book and all that is made of it, and the page shows these folders. What is there already is not made again, unless you press "Make it again". Commands in a terminal still make it again. On [Linux](#linux) and
 [Windows](#windows) the setup differs a little.
 
 The same without the page:
@@ -106,7 +106,7 @@ on an 8 GB Apple-silicon Mac, with a book of two short chapters. Reports of any 
 
 ## Setup
 
-Everything goes into this folder (`.venv/` and `.cache/`). To uninstall, delete it.
+Everything goes into this folder (`.venv/`, `.cache/` and the models in `models/`). To uninstall, delete it.
 
 ### Mac
 
@@ -263,7 +263,8 @@ audiobook.py    English ebook -> audiobook
 setup.sh        setup for Mac and Linux
 setup.bat       setup for Windows
 to_linux.sh     copy the project to a Linux machine and set it up there
-books/          your books, and what is made from them (never committed)
+books/          one folder for each book, with what is made from it (never committed)
+models/         the voice and translation models (never committed)
 kit/            how it works inside; nothing here needs running by hand
 AGENTS.md       instructions for AI coding agents
 docs/           how to extend it

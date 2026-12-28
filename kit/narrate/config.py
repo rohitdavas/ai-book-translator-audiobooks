@@ -32,6 +32,21 @@ def cache_dir() -> Path:
     return Path(__file__).resolve().parents[2] / ".cache"
 
 
+def models_dir(kind: str) -> Path:
+    """``models/voice`` or ``models/translate`` in this project. Models that an earlier
+    version left in ``.cache`` are moved there, so nothing is downloaded twice."""
+    override = os.environ.get("NARRATE_HOME")
+    root = Path(override).expanduser() if override else Path(__file__).resolve().parents[2]
+    folder = root / "models" / kind
+    old = cache_dir() / ("models" if kind == "voice" else "translate")
+    patterns = ("*.onnx", "*.bin") if kind == "voice" else ("*.gguf", "*.gguf.part")
+    for file in [f for pattern in patterns for f in old.glob(pattern)]:
+        if not (folder / file.name).exists():
+            folder.mkdir(parents=True, exist_ok=True)
+            file.rename(folder / file.name)
+    return folder
+
+
 def total_memory() -> int:
     """Installed memory in bytes, or 0 if it cannot be told."""
     if sys.platform == "win32":

@@ -21,10 +21,11 @@ from pathlib import Path
 
 from .languages import LANGUAGES, OTHER_SCRIPTS
 from .narrate import cache_dir
-from .narrate.config import total_memory
+from .narrate.config import models_dir, total_memory
 from .start import check_disk
 
-HOME = cache_dir() / "translate"
+HOME = cache_dir() / "translate"  # The program and the finished passages.
+WEIGHTS = models_dir("translate")
 HF = "https://huggingface.co"
 TENCENT = f"{HF}/tencent/Hy-MT3"
 MODELS = {  # name: (address, sha256), lightest first
@@ -98,7 +99,7 @@ def nvidia() -> tuple[float, float]:
 
 
 def model_file(name: str) -> Path:
-    return HOME / MODELS[name][0].rsplit("/", 1)[1]
+    return WEIGHTS / MODELS[name][0].rsplit("/", 1)[1]
 
 
 def best_model() -> str:
@@ -113,7 +114,7 @@ def choices() -> list[dict]:
     how big, from where, to where, and whether this computer can run it."""
     card, _ = nvidia()
     memory = total_memory() / 1024 ** 3
-    free = shutil.disk_usage(next(p for p in (HOME, *HOME.parents) if p.exists())).free
+    free = shutil.disk_usage(next(p for p in (WEIGHTS, *WEIGHTS.parents) if p.exists())).free
     build = llama_build()
     program = 0 if (HOME / f"llama-{build}").exists() else PROGRAM[build]
     found = []
@@ -154,7 +155,7 @@ def explain() -> str:
         lines.append(f"  {'':<22}   " + (f"Not on this computer: {c['why_not']}" if c["why_not"] else f"from {c['page']}"))
     if c["program"]:
         lines.append(f"\nThe program that runs it comes too: {c['program'] / 1e6:.0f} MB from {BUILDS}")
-    return "\n".join([*lines, f"\nSaved in {HOME}"])
+    return "\n".join([*lines, f"\nSaved in {WEIGHTS}"])
 
 
 def check_choice(name: str) -> None:

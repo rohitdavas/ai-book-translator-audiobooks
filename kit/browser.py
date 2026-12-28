@@ -42,7 +42,7 @@ _now: dict = {}
 def library() -> dict:
     """What the page needs before any Python is loaded; ``kit/site.py`` writes it to a file."""
     sample = lambda voice: f"../audio/kokoro-{voice.replace('_', '-')}.mp3" if voice in RECORDED else ""  # noqa: E731
-    return {"formats": READS, "languages": list(LANGUAGES),
+    return {"formats": READS, "languages": list(LANGUAGES), "codes": list(LANGUAGES.values()),
             "voices": listed([v for v in GRADES if v[0] in "ab"], sample),
             "translator": {**TRANSLATOR, "settings": tuning("1.8b")}, "voice": VOICE,
             "heavier": [name for name in MODELS if name != "1.8b"]}
@@ -77,7 +77,7 @@ def plan_translation(asked: dict) -> dict:
     _now.update(plan=plan, to=to, names=names, sample=sample, author=(asked.get("author") or "").strip(),
                 title=title or path.stem.replace("_", " "),
                 output=BOOKS / f"{path.stem}-{LANGUAGES[to]}{'-sample.md' if sample else '.' + kind}")
-    return {"passages": [{"key": f"1.8b-q4:{key_of(job, names, to)}", "size": steps.size("".join(job[0]))}
+    return {"output": _now["output"].name, "passages": [{"key": f"1.8b-q4:{key_of(job, names, to)}", "size": steps.size("".join(job[0]))}
                          for job in plan.jobs]}
 
 
@@ -136,7 +136,7 @@ def plan_sound(asked: dict) -> dict:
     _now.update(book=book, whole=whole, prepared=prepared, parts=parts, title=title, sample=sample, path=path,
                 author=(asked.get("author") or "").strip() or book.author or "",
                 output=BOOKS / f"{steps.sound_name(path, sample)}.m4b")
-    return {"rate": SAMPLE_RATE, "gap": settings.pauses.chapter,
+    return {"output": _now["output"].name, "rate": SAMPLE_RATE, "gap": settings.pauses.chapter,
             "parts": [{"key": part.path.stem, "title": part.title, "chapter": part.chapter, "size": part.size,
                        "items": part.items} for part in parts]}
 

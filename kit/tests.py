@@ -412,9 +412,9 @@ for name, chapters in EXPECTED.items():
     ok(f"odd book: {name}", found == chapters, found)
 
 # choosing the translation model
-kept = {k: getattr(tr, k) for k in ("HOME", "nvidia", "total_memory")}
-tr.HOME = D / "models"
-tr.HOME.mkdir()
+kept = {k: getattr(tr, k) for k in ("WEIGHTS", "nvidia", "total_memory")}
+tr.WEIGHTS = D / "models"
+tr.WEIGHTS.mkdir()
 real_disk, shutil.disk_usage = shutil.disk_usage, lambda p: real_disk(p)._replace(free=int(1e12))
 
 
@@ -604,6 +604,44 @@ SAMPLES = {
 }
 for name, text in SAMPLES.items():
     ok(f"old encoding: {name}", ebook._decode((text * 6).encode(name.split()[1])) == text * 6)
+
+import io
+# each book has its folder, holding all that is made of it
+from kit import shelf, web
+S = D / "shelf"; S.mkdir()
+for name in ("My Book.epub", "My Book-pl-sample.md", "My Book-pl-sample.reader.json", "My Book-sample.mp3",
+             "My Book.reader.json", "kokoro-en.m4b", "kokoro-en.reader.json", "Meek.md", ".upload1"):
+    (S / name).write_text(name)
+(S / "Meek").mkdir(); (S / "Meek" / "Meek.md").write_text("newer")
+shelf.tidy(S)
+inside = {f.name: sorted(x.name for x in f.iterdir()) for f in S.iterdir() if f.is_dir()}
+ok("shelf: loose files move into their book's folder, none replaced", len(inside["My Book"]) == 5 and
+   inside["kokoro"] == ["kokoro-en.m4b", "kokoro-en.reader.json"] and (S / "Meek.md").exists() and
+   (S / "Meek" / "Meek.md").read_text() == "newer" and (S / ".upload1").exists(), inside)
+ok("shelf: a file is found by its name", shelf.find(S, "My Book-sample.mp3") == S / "My Book" / "My Book-sample.mp3"
+   and shelf.find(S, "../x") is None and shelf.find(S, "none.md") is None)
+ok("shelf: a language of two pieces", shelf.folder_of("a-zh-Hant-sample.md") == "a" and shelf.folder_of("War-and.epub") == "War-and",
+   (shelf.folder_of("a-zh-Hant-sample.md"), shelf.folder_of("War-and.epub")))
+
+was = web.BOOKS
+web.BOOKS = D / "web-books"
+send = lambda name, text: web.save_upload(name, io.BytesIO(text), len(text))
+first, again, other = send("Tale.txt", b"one"), send("Tale.txt", b"one"), send("Tale.txt", b"two")
+ok("upload: into a folder; the same book again is the same one", (first, again, other) == ("Tale.txt", "Tale.txt", "Tale-2.txt")
+   and (web.BOOKS / "Tale" / "Tale.txt").exists() and web.books() == ["Tale-2.txt", "Tale.txt"], (first, again, other, web.books()))
+asked = {"kind": "audiobook", "book": "Tale.txt", "sample": True, "voice": "af_heart"}
+made = web.BOOKS / "Tale" / "Tale-sample.mp3"
+made.write_bytes(b"sound")
+web.note(web.in_books("Tale.txt"), made, asked)
+ok("reuse: the same request with its file there is not made again", web.made_before(web.in_books("Tale.txt"), made, dict(asked)))
+ok("reuse: another voice is made", not web.made_before(web.in_books("Tale.txt"), made, {**asked, "voice": "bf_emma"}))
+(web.BOOKS / "Tale" / web.MADE).unlink()
+ok("reuse: with no record, a whole book counts and a sample is made again",
+   web.made_before(web.in_books("Tale.txt"), made, {**asked, "sample": False}) and not web.made_before(web.in_books("Tale.txt"), made, asked))
+web.note(web.in_books("Tale.txt"), made, asked)
+made.unlink()
+ok("reuse: a deleted file is made again", not web.made_before(web.in_books("Tale.txt"), made, asked))
+web.BOOKS = was
 
 # the links of the website's pages, on the kit's own server
 import http.client, threading
