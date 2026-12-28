@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Highlighting of an audiobook made elsewhere copes better with intros, talk after the book,
+  faster or uneven narrators and long books, and is remembered, so a book opens ready again.
+- The pages say who makes this, with a link.
+
 - **Your own two books.** Under "Read", add the same book in another language to read the two side by side.
 - **Your own audiobook** plays in the reader. Choose all its files at once if it is split. Sentences light up roughly in step, found from the pauses; "Fix" corrects a drift, and highlighting can be switched off.
 - An audiobook's name now says its language: `book-en.m4b`. One made before keeps its name. Tried only on short samples.

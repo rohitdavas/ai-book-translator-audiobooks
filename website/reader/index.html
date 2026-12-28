@@ -87,7 +87,7 @@ button,select,.btn,#app .night{min-height:36px}#seek{min-height:36px}#spread{mar
 </div></div>
 <div class="band" id="how"><div class="in"><h2>Where the files come from</h2>
 <ol><li>Translate a book <a href="../app/">in your browser</a> or with <a href="../#start">the kit</a>. You get a <code>.reader.json</code> file.</li><li>Optional: make the audiobook too.</li><li>Open them here.</li></ol>
-<p>Nothing is uploaded.</p></div></div>
+<p>Nothing is uploaded.</p><p class="fine">Made by <a href="https://rohitdavas.github.io/">Rohit Kumar</a> with love · <a href="https://github.com/rohitdavas/ai-book-translator-audiobooks">Open source</a></p></div></div>
 </main>
 
 <div id="app" hidden>
@@ -215,40 +215,96 @@ function pausesOf(pcm,rate){
  return{pauses,tail:quiet/100};
 }
 // A sign of Chinese or Japanese is a syllable or a word, and takes longer than a letter.
-function paceOf(text){return(text.match(/[\u3040-\u30ff\u3400-\u9fff]/g)?.length||0)>text.length/4?[.17,.1,.3]:[.065,.045,.1]}
+function paceOf(text){return(text.match(/[\u3040-\u30ff\u3400-\u9fff]/g)?.length||0)>text.length/4?[.17,.1,.3]:[.065,.035,.1]}
 // sizes: letters of each sentence. fresh: whether it starts a paragraph. anchors: [sentence, pause]
 // as the listener put them. Returns the second each sentence starts, null for what the audio lacks.
 // pace: seconds of speech for each letter, usual and the least and most believable.
+// It walks the sentences in order, keeping for each the pauses it could start at and what led there.
+// Each guess learns the narrator's pace as it goes, so a long book does not drift away. A sentence
+// may start at no pause, when the narrator did not stop before it: its time is then by length.
 function match(sizes,fresh,pauses,dur,anchors,[usual,least,most]=paceOf('')){
  const N=sizes.length,M=pauses.length,out=Array(N).fill(null);if(!N||!M)return out;
  // Hardly any pauses to go by: share the time out by length alone.
- if(M<N/2){let all=0,at=0;for(const s of sizes)all+=s;return sizes.map(s=>{const t=at/all*dur;at+=s;return t})}
+ if(M<N/4){let all=0,at=0;for(const s of sizes)all+=s;return sizes.map(s=>{const t=at/all*dur;at+=s;return t})}
  let q=0;const said=pauses.map(x=>x[0]-(q+=x[1])),all=dur-q; // Seconds of speech before each pause.
  const cum=[0];for(const s of sizes)cum.push(cum.at(-1)+s);
+ const first=t=>{let a=0,b=M;while(a<b){const m=a+b>>1;if(said[m]<t)a=m+1;else b=m}return a};
+ // How badly ``took`` seconds fit a length expected to take ``exp``: a long stretch of speech varies
+ // more than a short one. Past a point it grows slowly, so talk which is not in the book is paid for
+ // once and does not bend the sentences around it.
+ const misfit=(took,exp)=>{const d=(took-exp)**2/(.3*exp+1);return d<5?d:5+5*Math.log(d/5)};
  const points=[[0,0],...anchors].filter((x,k,a)=>a[k+1]?.[0]!==x[0]);
- points.forEach(([first,at],k)=>{
-  const next=points[k+1],open=!next;let from=first,to=open?N:next[0],rate,ends=true;
-  const last=open?M-1:next[1],room=(open?all:said[last])-said[at];
+ points.forEach(([from,at],k)=>{
+  const next=points[k+1],to=next?next[0]:N,last=next?next[1]:M-1,end=next?said[last]:all;
   if(to<=from)return;
-  rate=room/(cum[to]-cum[from]);
-  if(open){if(rate<least||rate>most){rate=usual;ends=false;while(to>from+1&&(cum[to-1]-cum[from])*rate>=room)to--}}
-  else if(rate<least*.66){rate=usual;while(from<to-1&&(cum[to]-cum[from])*rate>room)from++} // Audio that starts later in the book.
-  else usual=rate;
-  const rows=[new Map([[at,0]])];
-  for(let i=from+1;i<to;i++){
-   const exp=sizes[i-1]*rate,where=said[at]+(cum[i]-cum[from])*rate,prev=rows.at(-1),row=new Map();
-   let lo=at,hi=last;while(lo<last&&said[lo]<where-240)lo++;while(hi>lo&&said[hi]>where+240)hi--;
-   for(let j=lo;j<=hi;j++){let best=Infinity,back=-1;
-    for(let c=j;c>=at&&j-c<400;c--){const had=prev.get(c);if(had===undefined)continue;
-     const took=said[j]-said[c];if(took>3*exp+4&&back>=0)break;
-     const cost=(had.cost??had)+(took-exp)**2/(exp+1)+(c==j?2:0);if(cost<best){best=cost;back=c}}
-    if(back>=0)row.set(j,{cost:best-(fresh[i]?4:2)*Math.min(pauses[j][2],1.5),back})}
-   if(!row.size){const c=[...prev.keys()].at(-1);row.set(c,{cost:(prev.get(c).cost??0),back:c})}
-   rows.push(row);
+  let rate=(end-said[at])/(cum[to]-cum[from]);
+  if(rate<least||rate>most)rate=usual;
+  // One walk at a pace; gives the pace most sentences turned out to have.
+  const walk=rate=>{
+  const slow=rate*.75,fast=rate*1.3,paces=[]; // How far the pace is believed to wander.
+  // A row is one sentence: for each pause from ``lo`` it could start at, the cost of the best way
+  // there, the pace learned on the way, and the pause and number of sentences it came from.
+  const row=(lo,hi)=>{const n=hi-lo+1;return{lo,hi,cost:new Float64Array(n).fill(Infinity),rate:new Float32Array(n),back:new Int32Array(n),b:new Uint8Array(n)}};
+  // Before the first sentence there may be words that are not the book's.
+  const open=!k&&!anchors.some(a=>a[0]==0),rows=[row(at,open?Math.max(at,Math.min(last,first(said[at]+300))):at)];
+  rows[0].cost[0]=0;rows[0].rate[0]=rate;
+  if(open)for(let j=at+1;j<=rows[0].hi;j++){rows[0].cost[j-at]=3+said[j]*.02-Math.min(pauses[j][2],2);rows[0].rate[j-at]=rate}
+  let spot=at,pace=rate,n=1;
+  for(;from+n<to;n++){
+   const i=from+n;
+   const where=said[spot]+sizes[i-1]*pace,line=next?said[at]+(cum[i]-cum[from])*rate:where,wide=n<60?300:240;
+   const lo=Math.max(at,first(Math.min(where,line)-wide)),hi=Math.min(last,first(Math.max(where,line)+wide));
+   if(hi<lo)break;
+   const now=row(lo,hi);let lead=Infinity;
+   for(let j=lo;j<=hi;j++){let best=Infinity,back=0,skip=0,had=0,took=0,len=0;
+    const bonus=(fresh[i]?3:1.5)*Math.min(pauses[j][2],1.5);
+    for(let b=1;b<=6&&b<=n;b++){const before=rows[n-b],chars=cum[i]-cum[i-b];
+     for(let c=Math.min(j-1,before.hi),tried=0;c>=before.lo&&tried<40;c--,tried++){const x=c-before.lo,paid=before.cost[x];
+      if(paid===Infinity)continue;
+      const time=said[j]-said[c],exp=chars*before.rate[x];if(time>2.5*exp+40)break;
+      const cost=paid+misfit(time,exp)+(b-1)*1.5;
+      if(cost<best){best=cost;back=c;skip=b;had=before.rate[x];took=time;len=chars}}}
+    if(best===Infinity)continue;
+    const seen=took/len,x=j-lo;
+    now.cost[x]=best-bonus;now.back[x]=back;now.b[x]=skip;
+    now.rate[x]=had+(Math.min(fast,Math.max(slow,seen))-had)*Math.min(.1,len/3000);
+    if(now.cost[x]<lead){lead=now.cost[x];spot=j;pace=now.rate[x]}}
+   for(let x=0;x<now.cost.length;x++)if(now.cost[x]>lead+30)now.cost[x]=Infinity; // Not worth following.
+   if(lead===Infinity)break; // The audio has ended.
+   rows.push(now);
   }
-  const exp=sizes[to-1]*rate;let best=Infinity,j=at;
-  for(const [c,had] of rows.at(-1)){const left=(open?all:said[last])-said[c],cost=(had.cost??had)+(ends?(left-exp)**2/(exp+1):0);if(cost<best){best=cost;j=c}}
-  for(let i=to-1;i>=from;i--){out[i]=pauses[j][0];if(i>from)j=rows[i-from].get(j).back}
+  // The end: the last sentence reaches the next anchor or the end of the sound, unless the audio
+  // stops before the text does.
+  const short=!next&&(end-said[at])/(cum[to]-cum[from])<least;
+  let m=rows.length-1,j=null,best=Infinity;
+  for(let r=m;r>=Math.max(0,m-(short?m:3));r--)for(let c=rows[r].lo;c<=rows[r].hi;c++){
+   const paid=rows[r].cost[c-rows[r].lo],own=rows[r].rate[c-rows[r].lo];if(paid===Infinity)continue;
+   const left=end-said[c],len=cum[to]-cum[from+r];
+   // Short audio: stop where it stops, rather than squeeze the rest of the book into it.
+   const cost=short?(paid+(left<len*own*1.5+5?0:1e9)-r*1e-3):paid+(next?misfit(left,len*own):Math.min(misfit(left,len*own),4+left*.02))+(m-r)*3;
+   if(cost<best){best=cost;j=c;var end_row=r}}
+  const score=best;
+  if(j==null){j=spot;var end_row=m}
+  let r=end_row;
+  while(r>=0){
+   const x=j-rows[r].lo,i=from+r,back=rows[r].back[x],b=r?rows[r].b[x]:0;out[i]=pauses[j][0];
+   if(!b)break;
+   if(b==1)paces.push((said[j]-said[back])/sizes[i-1]);
+   for(let u=1;u<b;u++){const share=(cum[i-b+u]-cum[i-b])/(cum[i]-cum[i-b]);out[i-b+u]=pauses[back][0]+share*(pauses[j][0]-pauses[back][0])}
+   r-=b;j=back;
+  }
+  // Sentences after the last one found, still inside the audio.
+  if(!short)for(let i=from+end_row+1;i<to;i++){const a=out[from+end_row],z=next?pauses[last][0]:dur;out[i]=a+(cum[i]-cum[from+end_row])/(cum[to]-cum[from+end_row])*(z-a)}
+  // ``paces`` were gathered backwards: the first half of the book is their end.
+  return{score,pace:paces.slice(paces.length>>1).sort((a,b)=>a-b)[paces.length>>2]};
+  };
+  // Talk before or after the book makes the first guess of the pace wrong. If the first half went at
+  // another pace, walk again with that one and keep whichever walk fits better.
+  const one=walk(rate);
+  if(!next&&one.pace>least&&one.pace<most&&Math.abs(one.pace/rate-1)>.08){
+   const kept=out.slice(from,to);
+   if(walk(one.pace).score>one.score)kept.forEach((x,i)=>out[from+i]=x);
+  }
  });
  return out;
 }
@@ -299,11 +355,18 @@ const unlit='Highlighting is off. It plays; turn the pages yourself.';
 function load(k){part=k;$('#part').value=k;audio.src=parts[k].src}
 function seek(t){const k=parts.length>1?off.findLastIndex(o=>o<=t):0;if(k!=part){resume=t-off[k];const on=!audio.paused;load(k);if(on)start()}else audio.currentTime=t-off[k]}
 const fixes=()=>`${place()}:fix:${side}:${parts.map(p=>p.name).join('|')}`;
+// What was heard and matched is kept in this browser, so a book opens ready the next time. Change
+// the number when the matching changes, and it is all matched again.
+const MATCH=2;
+const mapAt=()=>'https://reader.map/'+encodeURIComponent(JSON.stringify([MATCH,place(),units.reduce((n,u)=>n+u.o.length+u.t.length,0),parts.map(p=>[p.name,p.size])]));
+async function recall(address){try{const found=await(await caches.open('reader-map')).match(address);return found?await found.json():null}catch{return null}}
+async function keep(address,what){try{await(await caches.open('reader-map')).put(address,new Response(JSON.stringify(what)))}catch{}}
 // Listens through the files for their pauses, one at a time to save memory.
 async function listen(){
- const mine=job,pauses=[],starts=[];let from=0,tail=0;
+ const mine=job,pauses=[],starts=[],address=mapAt();let from=0,tail=0;
  try{
-  for(const [k,p] of parts.entries()){
+  const kept=await recall(address);if(mine!=job)return;
+  if(!kept)for(const [k,p] of parts.entries()){
    note(`Matching the text to your audio… ${parts.length>1?`${k+1}/${parts.length}`:''}`);
    const data=await(await fetch(p.src)).arrayBuffer();
    if(data.byteLength>2e8)return note('This file is too long to match. Split it by chapter. It plays; turn the pages yourself.');
@@ -312,15 +375,22 @@ async function listen(){
    found.pauses.forEach(([at,quiet,worth],n)=>pauses.push([from+at,n?quiet:quiet+tail,worth]));
    starts.push(from);from+=sound.duration;tail=found.tail;
   }
-  off=starts;heard={pauses,dur:from-tail};
+  const round=x=>Math.round(x*100)/100;
+  off=kept?.off||starts;heard=kept?.heard||{pauses:pauses.map(x=>x.map(round)),dur:from-tail,maps:{}};heard.address=address;
+  // Matching a long book takes some seconds: let the message be seen first.
+  if(!kept){note('Matching the text to your audio…');await new Promise(r=>setTimeout(r,30));if(mine!=job)return}
   try{anchors=JSON.parse(store.get(fixes()))||[]}catch{anchors=[]}
   rematch();
  }catch{if(mine==job)note('Could not match the text to this audio. It plays; turn the pages yourself.')}
 }
 function rematch(){
  const read=units.flatMap((u,i)=>u[side].trim()?[i]:[]),fresh=read.map((i,n)=>!n||units[i].block!=units[read[n-1]].block);
- const at=anchors.map(([u,s])=>[read.indexOf(u),heard.pauses.findLastIndex(x=>x[0]<=s+.2)]).filter(([n,j])=>n>=0&&j>=0);
- const times=match(read.map(i=>units[i][side].length),fresh,heard.pauses,heard.dur,at,paceOf(read.map(i=>units[i][side]).join('')));
+ const asked=JSON.stringify(anchors);let times=heard.maps[side]?.asked===asked&&heard.maps[side].times;
+ if(!times){
+  const at=anchors.map(([u,s])=>[read.indexOf(u),heard.pauses.findLastIndex(x=>x[0]<=s+.2)]).filter(([n,j])=>n>=0&&j>=0);
+  times=match(read.map(i=>units[i][side].length),fresh,heard.pauses,heard.dur,at,paceOf(read.map(i=>units[i][side]).join('')));
+  heard.maps[side]={asked,times};keep(heard.address,{off,heard});
+ }
  units.forEach(u=>u.at=null);read.forEach((i,n)=>units[i].at=times[n]);timed=units.flatMap((u,i)=>u.at==null?[]:[i]);
  matched=true;$('#fix').hidden=false;note('Highlights are approximate. If they drift, press Fix, then the sentence you hear.');
  if(audio.currentTime){following=true;step()}
@@ -375,7 +445,7 @@ spread.addEventListener('click',e=>{const s=e.target.closest('[data-u]');if(!s||
 const say=t=>$('#say').textContent=t;
 const isSound=f=>f.type.startsWith('audio/')||/\.(m4b|m4a|mp3|flac|wav)$/i.test(f.name);
 // Some browsers do not know .m4b by name, but play it as MP4.
-const opened=f=>({name:f.name,src:URL.createObjectURL(/\.m4b$/i.test(f.name)?f.slice(0,f.size,'audio/mp4'):f)});
+const opened=f=>({name:f.name,size:f.size,src:URL.createObjectURL(/\.m4b$/i.test(f.name)?f.slice(0,f.size,'audio/mp4'):f)});
 async function choose(files){
  files=[...files];const text=files.find(f=>/\.json$/i.test(f.name)),voices=files.filter(isSound).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
  try{

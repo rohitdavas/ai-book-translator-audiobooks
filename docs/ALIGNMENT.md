@@ -5,9 +5,23 @@ The kit's own audiobooks carry the time of every sentence. For any other, the re
 sound and fits the sentences to them by their length. No model, nothing downloaded. A wrong
 spot is corrected by pressing "Fix", then the sentence being heard.
 
-Measured once, on the 3.7-minute demo (40 sentences, the kit's own voice): typically 0.04 s
-off, at worst 0.13 s; by length alone 2.6 s. A best case: the times compared against were
-partly found from pauses too. Not tried on other voices, music or a long book.
+It walks the sentences in order. A sentence may start at a pause or, when the narrator did not
+stop, between two; the narrator's pace is learned on the way; talk before and after the book is
+allowed for. What was heard and matched is kept in the browser (`MATCH` in the page: raise it
+when the matching changes).
+
+Measured on 28 December 2026. The 3.7-minute demo (40 sentences, the kit's own voice), also sped
+up, slowed down and with 30 to 40 s of other talk before or after it: all 40 within 1 s, typically
+0.04 s off. Before, talk before it left 10 right, after it 20, and 25% faster 4. Simulated books
+of 2000 to 6000 sentences with pauses missing, uneven pace, skipped passages and extra talk: 89%
+or more within 1.5 s. Simulations are not real narrators: not tried on a human one, music or a
+whole real book. A 6000-sentence book takes about 7 s to match, once.
+
+## Plan
+
+1. Try it on real books read by people (public domain recordings), and fix what they show.
+2. Measure pauses under music.
+3. Only if pauses are not enough, a speech model, as an option.
 
 ## Languages
 

@@ -939,9 +939,21 @@ const cut=pauses.findIndex(p=>p[0]>=truth[100]),part=match(sizes,fresh,pauses.sl
 const j=pauses.findIndex(p=>p[0]==truth[150]),fixed=match(sizes,fresh,pauses,t,[[150,j]]);
 const sound=hiss=>new Float32Array(8000*6).map((_,i)=>{const s=i/8000;return (s<1||s>3&&s<3.5?0:Math.sin(i))+hiss*Math.sin(i*7.1)});
 const pcm=sound(0),none=match([10,30,60],[1,0,0],[[0,0,1]],100,[]);
+// troubles real audiobooks have: the share of 400 sentences found within 1.5 s
+const share=({lr=.065,drift=0,merged=0,intro=0,outro=0})=>{let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;
+ const size=[],head=[],ps=[[0,0,1]],real=[];let at=0,pace=lr;
+ const talk=sec=>{for(let a=0;a<sec;){const l=2+r()*4,g=.5;ps.push([at+=g,g,.6]);at+=l;a+=l}};
+ if(intro){at=1;talk(intro)}
+ for(let i=0;i<400;i++){size.push(10+Math.floor(r()*r()*220));head.push(i%4==0);if(i%80==0)pace=lr*(1+drift*(r()*2-1));
+  const gap=i?(head[i]?.6+r()*.5:.25+r()*.3):intro?1.5:0;
+  if(i?r()>=merged:intro){at+=gap;ps.push([at,gap,gap])}else at+=i?.05:0;
+  real.push(at);at+=size[i]*pace*(.85+r()*.3)}
+ if(outro){at+=1.5;ps.push([at,1.5,1.5]);talk(outro)}
+ const got=match(size,head,ps,at,[]);return got.filter((x,i)=>x!=null&&Math.abs(x-real[i])<1.5).length/400};
+const hard=[share({drift:.15}),share({merged:.3}),share({intro:120}),share({outro:60}),share({lr:.045})];
 console.log(JSON.stringify([worst(whole,0,300),worst(part,0,95),part.slice(110).every(x=>x==null),fixed[150]==truth[150],pausesOf(pcm,8000).pauses.map(p=>p[0]),
  ['book-pl.m4b','book-en-sample.mp3','Book-fr 03.mp3','book-zh-Hant.m4b','the-end.mp3','book.m4b'].map(languageOf),
- paceOf('\u79c1\u306f\u5148\u751f')[0]>paceOf('Teacher')[0],pausesOf(sound(.15),8000).pauses.map(p=>p[0]),none]))
+ paceOf('\u79c1\u306f\u5148\u751f')[0]>paceOf('Teacher')[0],pausesOf(sound(.15),8000).pauses.map(p=>p[0]),none,hard]))
 """
     run = subprocess.run([node, "-e", code + steps], capture_output=True, text=True, encoding="utf-8")
     got = json.loads(run.stdout) if run.returncode == 0 else run.stderr[-300:]
@@ -952,6 +964,10 @@ console.log(JSON.stringify([worst(whole,0,300),worst(part,0,95),part.slice(110).
     ok("match: pauses are found in the sound", fine and got[4] == [1, 3.5], got)
     ok("match: and under a hiss", fine and got[7] == [1, 3.5], got)
     ok("match: with no pauses, time goes by length", fine and got[8] == [0, 10, 40], got)
+    for n, (what, least) in enumerate((("a narrator who speeds up and slows down", .97), ("sentences run together", .85),
+                                       ("two minutes of other talk first", .97), ("other talk after the book", .95),
+                                       ("a fast narrator", .97))):
+        ok(f"match: {what}", fine and got[9][n] >= least, got)
     ok("match: the language is read from the file's name", fine and got[5] == ["pl", "en", "fr", "zh-Hant", "", ""], got)
     ok("match: Japanese is expected to take longer for each sign", fine and got[6], got)
     listed_codes = re.search(r"const CODES=new Set\('([^']+)'", page)[1].split()
