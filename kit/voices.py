@@ -114,7 +114,8 @@ def page(voices: list[str]) -> str:
             f'<button data-voice="{name}">Copy name</button></div>')
     accents = "".join(f"<option>{a}</option>" for a in dict.fromkeys(describe(v)[0] for v in voices))
     theme = (ROOT / "website" / "theme.css").read_text(encoding="utf-8")
-    return PAGE.replace("@THEME@", theme).replace("@ACCENTS@", accents).replace("@TEXT@", html.escape(TEXT)).replace(
+    switch = (ROOT / "website" / "theme.js").read_text(encoding="utf-8")
+    return PAGE.replace("@SWITCH@", switch).replace("@THEME@", theme).replace("@ACCENTS@", accents).replace("@TEXT@", html.escape(TEXT)).replace(
         "@ROWS@", "\n".join(rows))
 
 
@@ -137,8 +138,11 @@ small, .number { font-size: 15px; color: var(--muted); }
 .name { flex: 1; overflow-wrap: anywhere; }
 .name small { display: block; }
 audio { width: 270px; height: 36px; }
+.night { float: right; margin-left: 12px; }
 @media (max-width: 640px) { .voice { flex-wrap: wrap; } audio { order: 1; width: 100%; } }
-</style></head><body><main>
+</style><script>
+@SWITCH@</script></head><body><main>
+<button type="button" class="night" data-night></button>
 <h1>Kokoro voices</h1>
 <p>Every voice reads the same English passage. Tell Claude the name or number you want for a book,
 or use <code>--voice NAME</code>.</p>

@@ -7,6 +7,7 @@
 <meta name="description" content="Read a book in two languages side by side, with the sentence being read aloud lit up in both. Your files stay on your device.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffdf1b'/%3E%3Cpath d='M16 9C12 6 8 6 4 7v17c4-1 8-1 12 2 4-3 8-3 12-2V7c-4-1-8-1-12 2z' fill='%23fff' stroke='%23131313' stroke-width='2'/%3E%3Cpath d='M16 9v17' stroke='%23d6003c' stroke-width='2.5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="../theme.css">
+<script src="../theme.js"></script>
 <style>
 :root{--size:20px}
 html,body{height:100%}
@@ -22,7 +23,7 @@ button,select,.btn{padding:0 14px}
 .soft{color:var(--soft);font-size:15px;max-width:40ch;overflow-wrap:anywhere}
 .btn.big{font-size:19px;min-height:58px;padding:0 28px}
 #drop{cursor:pointer}#drop:hover .btn{text-decoration:underline}#drop.over>.page{background:var(--lit)}
-#drop input{position:absolute;opacity:0;width:1px;height:1px}#drop:focus-within{outline:3px solid var(--black);outline-offset:6px}
+#drop input{position:absolute;opacity:0;width:1px;height:1px}#drop:focus-within{outline:3px solid var(--ink);outline-offset:6px}
 #say{font-weight:600}#say:not(:empty){margin-bottom:14px}.row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
 #how h2{font-size:28px;margin-bottom:14px}#how p{margin-top:14px}ol{padding-left:22px;max-width:70ch;margin:0}li{margin:6px 0}
 #app{height:100%;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:10px max(3vw,12px) max(12px,env(safe-area-inset-bottom));gap:12px;max-width:1500px;margin:auto}
@@ -50,16 +51,16 @@ footer{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 #clock{font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}#where{margin-left:auto;font-size:15px;white-space:nowrap}
 .sound{display:flex;gap:10px 14px;align-items:center;flex:1 1 420px;flex-wrap:wrap}
 .arrow{font-size:22px;padding:0 16px}#note{flex-basis:100%;font-size:15px;margin:0}
-.size{padding:0 12px}
+.size{padding:0 12px}#app .night{min-width:44px;min-height:44px;padding:0 10px}#app .night .word{display:none}
 .one .ribbon.solo{display:none}
 
 @media(max-width:640px){#drop>.l{display:none}#drop>.page{min-height:260px}}
 @media(max-width:720px){#app{gap:8px;padding-inline:12px}
-#app>header{flex-wrap:wrap;gap:8px}#title{display:none}#mode{margin-left:auto}#chapter{flex:1 0 100%;order:1;max-width:none}
+#app>header{flex-wrap:wrap;gap:8px 6px}#title{display:none}#mode{margin-left:auto}#chapter{flex:1 0 100%;order:1;max-width:none}
 #spread{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.one #spread{grid-template-rows:minmax(0,1fr)}
 :where(#app) .page,:where(#app) .page.r{background:var(--paper);padding:16px 18px;border-radius:5px}.page.l{border-bottom:1px solid var(--edge)}.one .page.l{border:0}
 .ribbon{display:none}.sound{display:contents}#speed{order:1}#where{order:1;margin:0 auto;white-space:normal;text-align:center;flex:1}footer>.row{order:1}#note{order:2}
-#seek{flex-basis:90px}footer{gap:8px}button,select{padding:0 11px}}
+#seek{flex-basis:90px}footer{gap:8px}button,select{padding:0 11px}#app>header>button{padding:0 9px}#mode{padding:0 6px}}
 @keyframes from-right{from{transform:translateX(40px);opacity:.2}}@keyframes from-left{from{transform:translateX(-40px);opacity:.2}}
 .next .text{animation:from-right .2s}.back .text{animation:from-left .2s}
 @media(prefers-reduced-motion:reduce){.next .text,.back .text{animation:none}}
@@ -68,7 +69,7 @@ footer{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 <body>
 <main id="open" class="site">
 <div class="band top yellow"><div class="in">
-<header><nav aria-label="Main"><b><a href="../" id="home">AI Book Translator &amp; Audiobooks</a></b><a href="../app/">Open the app</a><a href="https://github.com/rohitdavas/ai-book-translator-audiobooks">GitHub</a></nav></header>
+<header><nav aria-label="Main"><b><a href="../" id="home">AI Book Translator &amp; Audiobooks</a></b><a href="../app/">Open the app</a><a href="https://github.com/rohitdavas/ai-book-translator-audiobooks">GitHub</a><button type="button" class="night" data-night></button></nav></header>
 <div class="head"><h1>Read it in both languages</h1>
 <p class="lead">The original on one page, the translation on the other. With an audiobook, each sentence lights up as it is read. A book already in English spreads across both pages.</p></div>
 <p id="say" role="status"></p>
@@ -87,7 +88,8 @@ footer{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 <header><button type="button" id="close" aria-label="Close this book">Close</button><div id="title"></div>
 <select id="chapter" aria-label="Chapter"></select>
 <select id="mode" aria-label="What to show"><option value="both">Both</option><option value="t">Translation</option><option value="o">Original</option></select>
-<button type="button" class="size" id="less" aria-label="Smaller text">A−</button><button type="button" class="size" id="more" aria-label="Larger text">A+</button></header>
+<button type="button" class="size" id="less" aria-label="Smaller text">A−</button><button type="button" class="size" id="more" aria-label="Larger text">A+</button>
+<button type="button" class="night" data-night></button></header>
 <div id="spread" aria-live="off"><div class="page l"><div class="text"></div></div><div class="page r"><div class="text"></div></div><i class="ribbon"></i></div>
 <footer>
 <div class="sound" id="sound"><button type="button" class="red" id="play">Read it to me</button><input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="Place in the audiobook"><span id="clock"></span>

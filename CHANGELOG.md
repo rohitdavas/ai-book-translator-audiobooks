@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Night colours.** Every page turns dark when your computer does, with yellow headlines and
+  the same red. The ☾ Night / ☀ Day button on each page overrides that, and is remembered.
 - **A folder for each book.** The book, its samples, translations and audiobooks are kept
   together in `books/`, and the page shows the folders. Books already there are moved into
   theirs when the page next starts. What was made before is not made again.

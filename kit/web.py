@@ -452,6 +452,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "Not found"}, 404)
         elif path == "/theme.css":
             self._send(200, (WEBSITE / "theme.css").read_bytes(), "text/css; charset=utf-8")
+        elif path == "/theme.js":
+            self._send(200, (WEBSITE / "theme.js").read_bytes(), "text/javascript; charset=utf-8")
         elif path == "/api/job":
             self._json(job.report() if job else None)
         elif path == "/api/book":
