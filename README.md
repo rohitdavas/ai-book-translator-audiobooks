@@ -37,7 +37,7 @@ place. No account, and the file is not uploaded.
 [What to expect](#what-to-expect) · [How it works](#how-it-works) ·
 [AI first](#ai-first) ·
 [Sources and further reading](#sources-and-further-reading) ·
-[Contributing](#contributing) · [Licence](#licence)
+[Contributing](#contributing) · [Support](#support) · [Licence](#licence)
 
 ## In your browser
 
@@ -356,6 +356,13 @@ Bug reports, test results from other machines and code are welcome, written by y
 an AI agent: see [CONTRIBUTING.md](CONTRIBUTING.md). Please follow the
 [code of conduct](CODE_OF_CONDUCT.md), and report security problems as
 [SECURITY.md](SECURITY.md) describes.
+
+## Support
+
+The project is free and stays free. If it gave you a book you could not read before, you can
+[sponsor it on GitHub](https://github.com/sponsors/rohitdavas) or
+[buy me a coffee](https://buymeacoffee.com/rohitdavas). A star, a test report from
+your computer or a word to another reader help just as much.
 
 ## Licence
 
