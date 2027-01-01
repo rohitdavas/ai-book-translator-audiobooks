@@ -134,6 +134,9 @@ English book needs no translation or audiobook: "Read"), or opens that file and 
   website together with its libraries (`python -m kit.site --serve` to try it).
 - `kit/web.py` only starts the two scripts and reads what they print, so a changed
   `[n/m]`, `CHECK:` or `error:` line must be changed there too.
+- `docs/space/`: the card and first page of the Hugging Face Space, a copy of the website that does
+  not update by itself. `python -m kit.site --space` puts it together in `.cache/space`; upload that
+  only when the owner asks. The card's headers stand in for `isolate.js`, which cannot start there.
 - `docs/demo.mjs` (`node docs/demo.mjs`) records the reader into `docs/demo.gif` and
   `docs/demo.mp4`. The README plays the MP4 from a GitHub attachment link: after a new recording,
   upload it (drag into a comment box on github.com) and change the link.

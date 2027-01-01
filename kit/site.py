@@ -3,6 +3,7 @@ app, and the libraries the app runs on, each fixed to one version and checked.
 
     .venv/bin/python -m kit.site            # -> .cache/site
     .venv/bin/python -m kit.site --serve    # and open it on this computer, to try a change
+    .venv/bin/python -m kit.site --space    # -> .cache/space, for the Hugging Face Space
 
 GitHub does the first of these for every push (.github/workflows/website.yml). Visitors get
 the libraries from the site itself, so their browsers contact nobody but it and Hugging Face,
@@ -63,6 +64,7 @@ PACKAGES = {  # Python packages: address: sha256
 }
 KEPT = ROOT / ".cache" / "libraries"
 SITE = ROOT / ".cache" / "site"
+SPACE = ROOT / ".cache" / "space"  # The same site, with the card and first page in docs/space/.
 
 
 def library(address: str, sha256: str) -> bytes:
@@ -104,8 +106,15 @@ def build(site: Path = SITE) -> Path:
     return site
 
 
+def space() -> Path:
+    site = build(SPACE)
+    for name in ("README.md", "index.html"):
+        shutil.copy(ROOT / "docs" / "space" / name, site / name)
+    return site
+
+
 def main() -> int:
-    site = build()
+    site = space() if "--space" in sys.argv else build()
     if "--serve" in sys.argv:
         port = 8770
         print(f"Open http://127.0.0.1:{port}/app/   Ctrl+C ends it")
