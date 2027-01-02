@@ -17,7 +17,8 @@ https://github.com/user-attachments/assets/c5daf58c-81fb-418f-aa05-611d0f1caf96
 **[See the reader](https://rohitdavas.github.io/ai-book-translator-audiobooks/reader/)** ·
 **[Hear the voices](https://rohitdavas.github.io/ai-book-translator-audiobooks/)** ·
 **[Set up the kit](#the-kit)** ·
-**[On Hugging Face](https://huggingface.co/spaces/rohitdavas/ai-book-translator-audiobooks)**
+**[On Hugging Face](https://huggingface.co/spaces/rohitdavas/ai-book-translator-audiobooks)** ·
+**[Watch the videos](https://www.youtube.com/playlist?list=PLPplCrYMLkMI)** ([what each one covers](docs/YOUTUBE.md))
 
 **This project is AI first.** It was written with an AI coding agent, and is made to be
 used and extended through one: open the folder in your agent and say what you want.
