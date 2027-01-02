@@ -205,7 +205,7 @@ It is [open source](https://github.com/rohitdavas/lull) too.
 
 The original is on one page and the translation on the other, sentence by sentence. With
 an audiobook, the sentence being read lights up in both and the pages turn by themselves.
-Without one, swipe, use the arrow keys, or press the arrows.
+Without one, swipe, use the arrow keys, or press the arrows (on a phone, tap the side of the page).
 
 - **In the app:** press "Read side by side" or "Read along" when a book is done.
 - **With the kit:** start either script without a book. Its page lists your books under
