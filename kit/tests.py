@@ -1010,5 +1010,17 @@ console.log(JSON.stringify(out))
     ok("voices: the reader follows each without times", far is not None and set(far) <= voice_timing.READER_WEAK
        and not set(far) & set(SUGGESTED), far if far is not None else got)
 
+# Bella is the voice when none is chosen, and the website has a short clip of every English one
+from kit import browser
+from kit.narration import DEFAULT_VOICE
+from kit.narrate.config import Settings
+
+ok("voices: Bella unless another is chosen", DEFAULT_VOICE == SUGGESTED[0] == Settings().voice == "af_bella")
+offered = browser.library()["voices"]
+clips = [ROOT / "website" / "app" / v["sample"] if v["sample"] else None for v in offered]
+ok("voices: the website has a sample of each", len(offered) == 28 and all(c and c.is_file() for c in clips),
+   [v["id"] for v, c in zip(offered, clips) if not (c and c.is_file())])
+ok("voices: the samples are small", sum(c.stat().st_size for c in clips if c and c.is_file()) < 1_500_000)
+
 print(f"\n{len(failed)} failed" if failed else "\nall passed")
 sys.exit(bool(failed))

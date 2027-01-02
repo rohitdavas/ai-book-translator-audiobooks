@@ -152,11 +152,11 @@ const $=s=>document.querySelector(s),repo='https://github.com/rohitdavas/ai-book
 const jp=['私はその人を常に先生と呼んでいた。','だからここでもただ先生と書くだけで本名は打ち明けない。','これは世間を憚かる遠慮というよりも、その方が私にとって自然だからである。','私はその人の記憶を呼び起すごとに、すぐ「先生」といいたくなる。','筆を執っても心持は同じ事である。','よそよそしい頭文字などはとても使う気にならない。'];
 const en=['I always called that person “Teacher.”','So here too, simply writing “Teacher” means I do not reveal his real name.','This is less a restraint born of shyness toward society than something that is more natural for me.','Every time I recall that person’s memory, I immediately want to say “Teacher.”','When I set pen to paper, my feeling remains the same.','I would never feel inclined to use any awkward initial letters.'];
 // Where each sentence starts, in seconds
-const clips={'kokoro-af-heart':[0,2.28,7.28,13.22,18.09,21.51],'kokoro-bf-emma':[0,2.07,6.56,11.35,15.98,19.35],'kokoro-bm-george':[0,2.05,6.85,12.33,17.19,20.94],'phonon-delia':[0,2.34,7.12,12.49,17.09,20.79],'phonon-hugh':[0,2.23,6.82,11.92,16.54,20.25]};
+const clips={'kokoro-af-bella':[0,2.33,7.41,13.2,18.16,21.8],'kokoro-af-heart':[0,2.28,7.28,13.22,18.09,21.51],'kokoro-bf-emma':[0,2.07,6.56,11.35,15.98,19.35],'kokoro-bm-george':[0,2.05,6.85,12.33,17.19,20.94],'phonon-delia':[0,2.34,7.12,12.49,17.09,20.79],'phonon-hugh':[0,2.23,6.82,11.92,16.54,20.25]};
 $('#jp').innerHTML=jp.map(s=>`<span>${s}</span>`).join('');
 $('#en').innerHTML=en.map(s=>`<span>${s}</span>`).join(' ');
-$('#picks').innerHTML=[['Kokoro, built in',[['kokoro-af-heart','Heart'],['kokoro-bf-emma','Emma'],['kokoro-bm-george','George']]],['Phonon, on trial',[['phonon-delia','Delia'],['phonon-hugh','Hugh']]]]
- .map(([t,v])=>`<fieldset><legend>${t}</legend><div class="opts">${v.map(([id,n])=>`<label><input type="radio" name="voice" id="${id}" value="${id}"${id=='kokoro-af-heart'?' checked':''}><span>${n}</span></label>`).join('')}</div></fieldset>`).join('');
+$('#picks').innerHTML=[['Kokoro, built in',[['kokoro-af-bella','Bella'],['kokoro-af-heart','Heart'],['kokoro-bf-emma','Emma'],['kokoro-bm-george','George']]],['Phonon, on trial',[['phonon-delia','Delia'],['phonon-hugh','Hugh']]]]
+ .map(([t,v])=>`<fieldset><legend>${t}</legend><div class="opts">${v.map(([id,n])=>`<label><input type="radio" name="voice" id="${id}" value="${id}"${id=='kokoro-af-bella'?' checked':''}><span>${n}</span></label>`).join('')}</div></fieldset>`).join('');
 
 const spans=[...document.querySelectorAll('#en span')],jspans=[...document.querySelectorAll('#jp span')],play=$('#play');
 const voice=()=>$('input[name=voice]:checked').value;

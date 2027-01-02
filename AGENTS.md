@@ -95,7 +95,7 @@ English book needs no translation or audiobook: "Read"), or opens that file and 
 - When cleaning Markdown, fix extraction errors only. Do not rewrite,
   shorten or "improve" the author's text.
 - Voice: the user picks one for each book. Pass it with `--voice` on the sample
-  and the full run. If they have no preference, the default is `af_heart`,
+  and the full run. If they have no preference, the default is `af_bella`,
   first in the suggested list (`SUGGESTED` in `kit/voices.py`).
 - Audiobooks are English only, by design.
 

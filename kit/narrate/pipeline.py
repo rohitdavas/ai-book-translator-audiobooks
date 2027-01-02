@@ -561,7 +561,7 @@ def speak_markdown(
     source: str | Path,
     output: str | Path,
     *,
-    voice: str = "af_heart",
+    voice: str = "af_bella",
     speed: float = 1.0,
     settings: Settings | None = None,
     progress: ProgressFn | None = None,

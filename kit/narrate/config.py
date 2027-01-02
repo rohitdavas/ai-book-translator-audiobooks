@@ -127,7 +127,7 @@ class Settings:
     """Everything that controls a render."""
 
     # --- voice -------------------------------------------------------------
-    voice: str = "af_heart"
+    voice: str = "af_bella"
     """Kokoro voice id, or a blend such as ``"af_heart:0.6,af_nicole:0.4"``."""
     speed: float = 1.0
     """Playback rate multiplier applied during synthesis (0.5 - 2.0)."""

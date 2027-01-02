@@ -32,6 +32,7 @@ CLAUDE.local.md
 *.wav
 # ...except the short clips on the website
 !/website/audio/*.mp3
+!/website/audio/voices/*.mp3
 !/website/reader/demo/*.m4b
 
 # The demo video for launch posts, made by docs/demo.mjs

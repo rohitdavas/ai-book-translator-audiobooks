@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     voice = parser.add_argument_group("voice")
     voice.add_argument(
-        "--voice", default="af_heart", help='voice id or blend, e.g. "af_heart:0.7,af_nicole:0.3"'
+        "--voice", default="af_bella", help='voice id or blend, e.g. "af_heart:0.7,af_nicole:0.3"'
     )
     voice.add_argument("--speed", type=float, default=1.0, help="speech rate (0.5-2.0)")
     voice.add_argument("--language", help="espeak language code (default: from voice)")

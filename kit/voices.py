@@ -3,6 +3,7 @@
 
     .venv/bin/python -m kit.voices                              # all voices -> voices/index.html
     .venv/bin/python -m kit.voices "af_heart:0.6,bm_george:0.4" # add a blend of your own
+    .venv/bin/python -m kit.voices --website                    # the app's clips, website/audio/voices/
 
 Samples already in voices/ are kept; delete that folder to make them again.
 Use the voice you like with:  audiobook.py BOOK --voice NAME
@@ -34,6 +35,12 @@ TEXT = ("The rain had stopped by the time she reached the old house. For a momen
         "\"You came back,\" he said quietly. \"After all these years, why now?\" "
         "She smiled, set down her suitcase, and looked past him into the hall.")
 
+# What the website's app plays for "Listen": one long sentence for each English voice.
+SENTENCE = ("When at last she opened the letter, which had waited on the kitchen table for nearly three "
+            "weeks, she read it twice, folded it with great care, and sat by the window until the rain "
+            "had stopped and the street lamps came on.")
+CLIPS = ROOT / "website" / "audio" / "voices"
+
 ACCENTS = {"a": "American", "b": "British", "h": "Hindi", "e": "Spanish", "f": "French",
            "i": "Italian", "p": "Portuguese", "j": "Japanese", "z": "Mandarin"}
 
@@ -51,7 +58,7 @@ GRADES = {voice: grade for grade, names in {
 
 
 # Suggested for audiobooks, best first.
-SUGGESTED = ["af_heart", "af_bella", "bf_emma", "bf_isabella", "am_michael", "bm_george"]
+SUGGESTED = ["af_bella", "af_heart", "bf_emma", "bf_isabella", "am_michael", "bm_george"]
 
 
 def listed(voices: list[str], sample: Callable[[str], str]) -> list[dict]:
@@ -70,17 +77,27 @@ def sample_path(voice: str) -> Path:
     return FOLDER / (voice.replace(":", "-").replace(",", "_") + ".mp3")
 
 
-def render(voice: str) -> str:
+def render(voice: str, text: str = TEXT, output: Path | None = None, **coding) -> str:
     settings = Settings(voice=voice, language=english_for(voice))
     audio = get_engine(settings, download=False).synthesise(
-        TEXT, voice=voice, speed=1.0, language=settings.language)
-    output = sample_path(voice)
-    with tempfile.TemporaryDirectory(dir=FOLDER) as tmp:
+        text, voice=voice, speed=1.0, language=settings.language)
+    output = output or sample_path(voice)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         wav, mp3 = Path(tmp) / "voice.wav", Path(tmp) / "voice.mp3"
         write_wav(wav, audio, SAMPLE_RATE)
-        encode(wav, mp3, loudness=settings.loudness, title=voice, artist="Kokoro-82M")
+        encode(wav, mp3, loudness=settings.loudness, title=voice, artist="Kokoro-82M", **coding)
         mp3.replace(output)  # Whole files only, so a stopped run resumes cleanly.
     return voice
+
+
+def website_clips() -> None:
+    """Every English voice, small enough to keep in git. Clips already there are kept."""
+    CLIPS.mkdir(parents=True, exist_ok=True)
+    for voice in (v for v in GRADES if v[0] in "ab"):
+        if not (clip := CLIPS / f"{voice}.mp3").exists():
+            print(f"  {voice}", flush=True)
+            render(voice, SENTENCE, clip, bitrate="32k", sample_rate=24_000)
+    print(f"{CLIPS}: {sum(f.stat().st_size for f in CLIPS.glob('*.mp3')) / 1e3:.0f} KB")
 
 
 def describe(voice: str) -> tuple[str, str, str]:
@@ -186,9 +203,13 @@ def main() -> int:
     parser.add_argument("blend", nargs="*", help='extra voices, e.g. "af_heart:0.6,bm_george:0.4"')
     parser.add_argument("--workers", type=int, default=Settings().resolved_workers(),
                         help="about 1 GB of memory each")
+    parser.add_argument("--website", action="store_true", help="make the clips the website plays")
     args = parser.parse_args()
 
     ensure_models("fp32", progress=eta.downloads())
+    if args.website:
+        website_clips()
+        return 0
     single = available_voices()
     for blend in args.blend:
         unknown = [name for name, _ in parse_voice_blend(blend) if name not in single]

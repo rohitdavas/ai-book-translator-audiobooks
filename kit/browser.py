@@ -32,7 +32,6 @@ TRANSLATOR = {"name": "1.8b", "label": "1.8B", "size": 1_348_432_160, "page": TE
               "address": f"{TENCENT}/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf",
               "about": "Light and quick. Understandable, with some mistakes"}
 VOICE = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX"
-RECORDED = {"af_heart", "af_bella", "bf_emma", "bm_george"}  # In website/audio.
 AT_A_TIME = 280  # Sounds. Longer pieces take a graphics chip that is not strong much more memory and time.
 PER_LETTER = 1.15  # Sounds the voice model counts for each letter; the page halves what is still too long.
 
@@ -41,7 +40,7 @@ _now: dict = {}
 
 def library() -> dict:
     """What the page needs before any Python is loaded; ``kit/site.py`` writes it to a file."""
-    sample = lambda voice: f"../audio/kokoro-{voice.replace('_', '-')}.mp3" if voice in RECORDED else ""  # noqa: E731
+    sample = lambda voice: f"../audio/voices/{voice}.mp3"  # noqa: E731  (python -m kit.voices --website)
     return {"formats": READS, "languages": list(LANGUAGES), "codes": list(LANGUAGES.values()),
             "voices": listed([v for v in GRADES if v[0] in "ab"], sample),
             "translator": {**TRANSLATOR, "settings": tuning("1.8b")}, "voice": VOICE,

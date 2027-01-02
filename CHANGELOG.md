@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Bella is now the voice when you choose none** (Heart was). If a book was stopped halfway
+  without a chosen voice, add `--voice af_heart` to carry on, or it starts again.
+- The website's "Listen" button now works for all 28 English voices, each reading one long
+  sentence. The front page can read its example in Bella's voice.
 - Highlighting of an audiobook made elsewhere copes better with intros, talk after the book,
   faster or uneven narrators and long books, and is remembered, so a book opens ready again.
 - The pages say who makes this, with a link.

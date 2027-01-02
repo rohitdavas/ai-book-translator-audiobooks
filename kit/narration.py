@@ -14,7 +14,7 @@ from .narrate import NarrateError, build_document, cache_dir
 from .narrate.audio import probe_duration
 from .narrate.document import Document
 
-DEFAULT_VOICE = "af_heart"
+DEFAULT_VOICE = "af_bella"
 WORDS_PER_MINUTE = 165  # Rough; only for the running-time estimate.
 
 # Chapters nobody wants read to them. --keep-all turns this off.
