@@ -20,6 +20,12 @@ All videos are in one [YouTube playlist](https://www.youtube.com/playlist?list=P
 | 5 | The kit on a Mac: setup and heavier models | readers with a little practice |
 | 6 | When something goes wrong: DRM, scans, low memory, carrying on | readers |
 | 7 | One real change with an AI agent, from start to finish | developers |
+| 8 | Set up the project and run the tests | developers |
+| 9 | Add a book format, test first | developers |
+| 10 | Fix a word that is said wrongly | developers |
+| 11 | Plug in another translation model, and catch bad translations | developers |
+| 12 | Plug in another voice engine | developers |
+| 13 | One book, two engines: the kit and the browser app | developers |
 
 Windows gets a video only after the kit has been tried there.
 
